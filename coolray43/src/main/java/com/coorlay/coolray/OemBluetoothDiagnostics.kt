@@ -1,6 +1,7 @@
 package com.coorlay.coolray
 
 import android.content.Context
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import dalvik.system.DexFile
 import java.io.File
@@ -9,6 +10,10 @@ import java.io.File
 object OemBluetoothDiagnostics {
     const val NFORETEK_PACKAGE = "com.nforetek.bt"
     const val NFORETEK_BACKEND = "Nforetek"
+    const val PUBLIC_GOCSDK_PACKAGE = "com.goodocom.gocsdk"
+    const val PUBLIC_GOCSDK_SERVICE = "com.goodocom.gocsdk.service.GocsdkService"
+    const val PUBLIC_GOCSDK_SERVICE_DESCRIPTOR = "com.goodocom.gocsdk.IGocsdkService"
+    const val PUBLIC_GOCSDK_CALLBACK_DESCRIPTOR = "com.goodocom.gocsdk.IGocsdkCallback"
 
     fun hasNforetek(context: Context): Boolean = try {
         context.packageManager.getPackageInfo(NFORETEK_PACKAGE, 0)
@@ -32,6 +37,9 @@ object OemBluetoothDiagnostics {
         val gocHciSocket: Boolean,
         val nforetekService: Boolean,
         val gocsdkBinderNames: List<String>,
+        val publicGocsdkPackage: Boolean,
+        val publicGocsdkService: Boolean,
+        val factoryRadioCloseOpenCommands: Boolean,
     )
 
     fun gocRuntime(context: Context): GocRuntimeObservation {
@@ -81,6 +89,18 @@ object OemBluetoothDiagnostics {
                 info.services.orEmpty().any { it.name == "com.nforetek.bt.service.NfServiceSpp" }
         } catch (_: Throwable) { false }
 
+        val publicGocsdkPackage = try {
+            val info = context.packageManager.getPackageInfo(PUBLIC_GOCSDK_PACKAGE, PackageManager.GET_SERVICES)
+            info.applicationInfo?.enabled == true
+        } catch (_: Throwable) { false }
+        val publicGocsdkService = try {
+            val info = context.packageManager.getServiceInfo(
+                ComponentName(PUBLIC_GOCSDK_PACKAGE, PUBLIC_GOCSDK_SERVICE),
+                0,
+            )
+            info.enabled && info.applicationInfo.enabled
+        } catch (_: Throwable) { false }
+
         val serialNode = try {
             serial.canonicalPath
         } catch (_: Throwable) {
@@ -99,6 +119,9 @@ object OemBluetoothDiagnostics {
             gocHciSocket = unix.lines().any { it.endsWith("goc_hci") },
             nforetekService = nforetek,
             gocsdkBinderNames = binderNames,
+            publicGocsdkPackage = publicGocsdkPackage,
+            publicGocsdkService = publicGocsdkService,
+            factoryRadioCloseOpenCommands = true,
         )
     }
 
@@ -116,6 +139,11 @@ object OemBluetoothDiagnostics {
             "GOC reserved socket goc_hci=${o.gocHciSocket}",
             "Nforetek NfServiceSpp declaration=${o.nforetekService}",
             "Gocsdk Binder probes=${if (o.gocsdkBinderNames.isEmpty()) "no known name accessible" else o.gocsdkBinderNames.joinToString(", ")}",
+            "Public Goodocom Gocsdk APK package=${o.publicGocsdkPackage}",
+            "Public Goodocom GocsdkService class=${o.publicGocsdkService}",
+            "Public Goodocom descriptors=${PUBLIC_GOCSDK_SERVICE_DESCRIPTOR};${PUBLIC_GOCSDK_CALLBACK_DESCRIPTOR}",
+            "Factory radio close/open commands=P0/P1 read-only-capability-known=${o.factoryRadioCloseOpenCommands}",
+            "UUID128 native activation=disabled",
         ).joinToString("\n")
     }
 

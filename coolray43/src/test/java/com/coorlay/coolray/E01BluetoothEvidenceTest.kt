@@ -40,6 +40,22 @@ class E01BluetoothEvidenceTest {
         assertEquals("com.nforetek.bt", OemBluetoothDiagnostics.NFORETEK_PACKAGE)
     }
 
+    @Test fun publicGoodocomAidlDescriptorsAndRadioCommandsAreExplicit() {
+        assertEquals("com.goodocom.gocsdk", OemBluetoothDiagnostics.PUBLIC_GOCSDK_PACKAGE)
+        assertEquals(
+            "com.goodocom.gocsdk.service.GocsdkService",
+            OemBluetoothDiagnostics.PUBLIC_GOCSDK_SERVICE,
+        )
+        assertEquals(
+            "com.goodocom.gocsdk.IGocsdkService",
+            OemBluetoothDiagnostics.PUBLIC_GOCSDK_SERVICE_DESCRIPTOR,
+        )
+        assertEquals(
+            "com.goodocom.gocsdk.IGocsdkCallback",
+            OemBluetoothDiagnostics.PUBLIC_GOCSDK_CALLBACK_DESCRIPTOR,
+        )
+    }
+
     @Test fun vf12lqjLifecycleDecisionNeverAllowsNativeActivation() {
         val snapshot = E01VendorBluetoothLifecycle.Snapshot(
             device = "VF12LQJ",
