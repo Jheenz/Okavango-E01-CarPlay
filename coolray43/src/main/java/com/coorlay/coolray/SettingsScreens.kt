@@ -96,7 +96,13 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         const val SETTINGS_FULL_SCREEN = "settingsFullScreen"
     }
 
-    fun settingsMenu() = openSettings(null)
+    fun settingsMenu(): Unit {
+        CoorlayPanel.applyWindowFullscreen(
+            activity,
+            host.prefs.getBoolean(SETTINGS_FULL_SCREEN, true),
+        )
+        openSettings(null)
+    }
 
     private fun open(section: Section) = openSettings(section)
 
@@ -306,6 +312,9 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         setting(panel, auto, "autoConnect", true, tr("Автозапуск", "Autostart"),
             tr("Автоматически запускать CarPlay в фоне, при включении",
                 "Start CarPlay automatically in the background when the head unit turns on"))
+        setting(panel, auto, "autoOpenOnConnection", true, tr("Открывать приложение при подключении", "Auto-open app on connection"),
+            tr("Показывать приложение автоматически после успешного подключения CarPlay",
+                "Bring the app to the foreground after a successful CarPlay connection"))
         if (BuildConfig.WIRELESS_ENABLED) {
         // Off by default: the tester wanted to choose when CarPlay takes the phone (2026-10-11).
         setting(panel, auto, AUTO_WIRELESS, false, tr("Подключаться автоматически", "Connect automatically"),
@@ -350,6 +359,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                     host.reconnectCarPlay()
                 }
                 reconnect.action(tr("Позже", "Later")) { }
+                reconnect.modal()
                 reconnect.show()
             }
         }

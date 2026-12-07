@@ -1177,7 +1177,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_VISIBLE
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
         }
     }
     private fun resumeAfterVpn() {
@@ -1329,7 +1330,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                         endWirelessFlow(); endUsbFlow(); progress.hide()
                         if (!menuOverCarPlay) showCarPlayView()
                         // Started in the background (autostart): CarPlay is ready, show it.
-                        if (!resumed) bringToFront()
+                        if (!resumed && prefs.getBoolean("autoOpenOnConnection", true)) bringToFront()
                     } } },
                     onMusicFocusLost = lost@{
                         e01Cluster?.audioOwnershipChanged()

@@ -45,11 +45,29 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     private val cockpit: Boolean = false,
     private var fullScreen: Boolean = false,
 ) {
-    private companion object {
+    companion object {
         /** Room below the content for the OEM bar (it covers the screen's bottom edge). */
         const val BOTTOM_ROOM = 96
         /** A field moved up for the keyboard keeps its title (and a little air) visible above it. */
         const val FIELD_TITLE_ROOM = 48
+
+        fun applyWindowFullscreen(activity: Activity, enabled: Boolean) {
+            activity.window.apply {
+                if (enabled) {
+                    addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                    addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    decorView.systemUiVisibility =
+                        View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                } else {
+                    clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                    clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                    decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
+                }
+            }
+        }
     }
     private var backAction: (() -> Unit)? = null
     private var backInPlace = false
@@ -149,6 +167,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
         dialog.setContentView(root)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setWindowAnimations(0)
             addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             // A FLAG_FULLSCREEN window ignores adjustResize and is panned instead: the keyboard pushed the
             // header with «Start hotspot»/«Back» off the screen (2026-10-09 video). The window stays put and
@@ -200,6 +219,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     fun show() {
         val fullScreenPreference = activity.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
             .getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)
+        applyWindowFullscreen(activity, fullScreenPreference)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setFullScreen(fullScreenPreference)
         dialog.show()
@@ -220,7 +240,8 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             } else {
                 clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
                 clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+                addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
             }
         }
         dialog.window?.apply {
@@ -232,7 +253,8 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             } else {
                 clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+                addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
             }
         }
     }
@@ -252,6 +274,10 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             .getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)
         setFullScreen(enabled)
         dialog.dismiss()
+    }
+    fun modal() {
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
     }
     fun backTo(action: () -> Unit) { backAction = action; backInPlace = false }
     fun backToInPlace(action: (() -> Unit)?) { backAction = action; backInPlace = action != null }
