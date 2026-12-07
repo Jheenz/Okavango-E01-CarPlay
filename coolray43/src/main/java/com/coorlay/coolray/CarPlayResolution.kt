@@ -20,9 +20,15 @@ internal object CarPlayResolution {
     const val MAX_WIDTH = 1920
     const val MAX_HEIGHT = 1080
 
-    fun select(width: Int, height: Int, automatic: Boolean = true, reduced: Boolean = false): Selection {
+    fun select(width: Int, height: Int, automatic: Boolean = true, reduced: Boolean = false,
+        zoom: String? = null): Selection {
         val viewport = if (width >= 2 && height >= 2) Size(width, height) else FACTORY
-        val requested = if (automatic) viewport else FACTORY
+        val requested = if (!automatic) FACTORY else when (zoom) {
+            "small" -> Size(1920, 640)
+            "large" -> Size(1440, 480)
+            "medium" -> viewport
+            else -> viewport
+        }
         val factor = min(1.0, min(MAX_WIDTH.toDouble() / requested.width, MAX_HEIGHT.toDouble() / requested.height))
         val base = scaled(requested, factor)
         val video = if (reduced) scaled(base, 27.0 / 40.0) else base
