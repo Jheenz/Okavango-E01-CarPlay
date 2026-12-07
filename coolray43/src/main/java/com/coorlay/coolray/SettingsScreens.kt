@@ -93,7 +93,13 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         const val SETTINGS_FULL_SCREEN = "settingsFullScreen"
     }
 
-    fun settingsMenu() = openSettings(null)
+    fun settingsMenu(): Unit {
+        CoorlayPanel.applyWindowFullscreen(
+            activity,
+            host.prefs.getBoolean(SETTINGS_FULL_SCREEN, true),
+        )
+        openSettings(null)
+    }
 
     private fun open(section: Section) = openSettings(section)
 
@@ -301,6 +307,9 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         setting(panel, auto, "autoConnect", true, tr("Автозапуск", "Autostart"),
             tr("Автоматически запускать CarPlay в фоне, при включении",
                 "Start CarPlay automatically in the background when the head unit turns on"))
+        setting(panel, auto, "autoOpenOnConnection", true, tr("Открывать приложение при подключении", "Auto-open app on connection"),
+            tr("Показывать приложение автоматически после успешного подключения CarPlay",
+                "Bring the app to the foreground after a successful CarPlay connection"))
         if (BuildConfig.WIRELESS_ENABLED) {
             val wireless = panel.section(tr("Беспроводной CarPlay", "Wireless CarPlay"))
             panel.note(wireless, tr("Сопрягите iPhone через штатный Bluetooth и включите точку доступа магнитолы.",
@@ -341,6 +350,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                     host.reconnectCarPlay()
                 }
                 reconnect.action(tr("Позже", "Later"), primary = false) { }
+                reconnect.modal()
                 reconnect.show()
             }
         }
