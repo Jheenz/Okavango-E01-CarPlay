@@ -245,7 +245,12 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             }
         })
     }
-    fun close() = dialog.dismiss()
+    fun close() {
+        val enabled = activity.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)
+        setFullScreen(enabled)
+        dialog.dismiss()
+    }
     fun backTo(action: () -> Unit) { backAction = action; backInPlace = false }
     fun backToInPlace(action: (() -> Unit)?) { backAction = action; backInPlace = action != null }
     private fun goBack() {
