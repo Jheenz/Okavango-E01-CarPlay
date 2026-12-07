@@ -30,12 +30,14 @@ internal object CarPlayResolution {
     }
 
     /** Fit the frozen session canvas into the current window without stretching. */
-    fun fit(viewport: Size, video: Size): Size {
+    fun fit(viewport: Size, video: Size, zoom: Float = 1f): Size {
         val width = min(viewport.width.toLong(), viewport.height.toLong() * video.width / video.height)
             .coerceAtLeast(1).toInt()
         val height = min(viewport.height.toLong(), width.toLong() * video.height / video.width)
             .coerceAtLeast(1).toInt()
-        return Size(width, height)
+        val zoomedWidth = (width * zoom).toInt().coerceAtLeast(1)
+        val zoomedHeight = (height * zoom).toInt().coerceAtLeast(1)
+        return Size(zoomedWidth, zoomedHeight)
     }
 
     private fun scaled(size: Size, factor: Double) = Size(even(size.width * factor), even(size.height * factor))

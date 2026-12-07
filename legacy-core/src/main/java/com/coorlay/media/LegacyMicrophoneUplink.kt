@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MicrophoneUplink(
     private val config: MicrophoneConfig,
     private val onStats: (String) -> Unit = {},
+    private val micGain: Float = 1f,
 ) : Closeable {
     private val running = AtomicBoolean(false)
     private val firstPacketLogged = AtomicBoolean(false)
@@ -190,6 +191,17 @@ internal class MicrophoneUplink(
                 val converter = resampler
                 val available = converter?.processInto(readBuffer, count) ?: count
                 val samples = converter?.output ?: readBuffer
+                if (micGain != 1f) {
+                    var sampleIndex = 0
+                    while (sampleIndex + 1 < available) {
+                        val sample = ((samples[sampleIndex].toInt() and 0xff) or
+                            (samples[sampleIndex + 1].toInt() shl 8)).toShort().toInt()
+                        val gained = (sample * micGain).toInt().coerceIn(-32768, 32767)
+                        samples[sampleIndex] = (gained and 0xff).toByte()
+                        samples[sampleIndex + 1] = ((gained ushr 8) and 0xff).toByte()
+                        sampleIndex += 2
+                    }
+                }
                 var offset = 0
                 while (offset < available && running.get()) {
                     val copied = minOf(frame.size - filled, available - offset)

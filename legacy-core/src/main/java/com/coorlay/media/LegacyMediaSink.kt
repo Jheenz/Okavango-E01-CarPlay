@@ -24,6 +24,7 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     /** Smooth video: show main-screen frames at the iPhone's frame times plus a self-adjusting delay. */
     private val smoothVideo: Boolean = false,
     private val navigationStreamType: Int? = null) : MediaSink, Closeable {
+    private val appContext = context.applicationContext
     private val video = ConcurrentHashMap<Int, LegacyVideoDecoder>()
     private val audio = ConcurrentHashMap<AudioStreamId, LegacyAudioRenderer>()
     private val microphones = ConcurrentHashMap<AudioStreamId, MicrophoneUplink>()
@@ -62,7 +63,16 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     override fun onAudioStarted(id: AudioStreamId, format: AudioFormat, firstSample: Int) = synchronized(audio) {
         audio.remove(id)?.close()
         val stream = legacyAudioStream(format.audioType, format.payloadType, navigationStreamType)
-        audio[id] = LegacyAudioRenderer(format, firstSample, focus, report, stream)
+        val prefs = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+        val gainPercent = when {
+            format.audioType.contains("speech", true) ||
+                format.audioType.contains("telephony", true) ||
+                format.audioType.contains("voice", true) ||
+                format.audioType.contains("siri", true) -> prefs.getInt("audioSiriVolume", 100)
+            stream != AudioManager.STREAM_MUSIC -> prefs.getInt("audioNavigationVolume", 100)
+            else -> prefs.getInt("audioMediaVolume", 100)
+        }.coerceIn(0, 100)
+        audio[id] = LegacyAudioRenderer(format, firstSample, focus, report, stream, gainPercent / 100f)
         audioEverStarted = true
     }
     override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) {
@@ -70,7 +80,9 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     }
     override fun onAudioStopped(id: AudioStreamId) { audio.remove(id)?.close() }
     override fun onMicrophoneStarted(id: AudioStreamId, config: MicrophoneConfig) {
-        val mic = MicrophoneUplink(config, report)
+        val gainPercent = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getInt("audioMicGain", 100).coerceIn(50, 200)
+        val mic = MicrophoneUplink(config, onStats = report, micGain = gainPercent / 100f)
         microphones.put(id, mic)?.close()
         if (mic.start()) report("Microphone: ${mic.status}")
         else { microphones.remove(id)?.close(); report("Microphone unavailable: ${mic.status}") }
@@ -542,7 +554,7 @@ internal fun writeAdtsHeader(target: ByteArray, accessUnitSize: Int, sampleRate:
 
 private class LegacyAudioRenderer(private val format: AudioFormat, private val firstSample: Int,
     private val focus: LegacyAudioFocus, private val report: (String) -> Unit,
-    private val streamType: Int) : Closeable {
+    private val streamType: Int, private val outputGain: Float = 1f) : Closeable {
     private val packets = LinkedBlockingQueue<Pair<ByteArray, Int>>(192)
     /** Music streams yield to other sources; prompts, Siri and calls keep playing. */
     private val music = format.payloadType == 102 || format.audioType == "media"
@@ -774,6 +786,18 @@ private class LegacyAudioRenderer(private val format: AudioFormat, private val f
         if (music && focus.parked && pcmAudible(bytes, length, offset = start)) focus.musicAudible()
         measure(bytes, start, length)
         leveler?.process(bytes, start, length)
+        if (outputGain != 1f) {
+            var index = start
+            val end = start + length
+            while (index + 1 < end) {
+                val sample = ((bytes[index].toInt() and 0xff) or
+                    (bytes[index + 1].toInt() shl 8)).toShort().toInt()
+                val gained = (sample * outputGain).toInt().coerceIn(-32768, 32767)
+                bytes[index] = (gained and 0xff).toByte()
+                bytes[index + 1] = ((gained ushr 8) and 0xff).toByte()
+                index += 2
+            }
+        }
         val started = System.nanoTime()
         val end = start + length
         var offset = start
