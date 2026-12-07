@@ -274,6 +274,9 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             .getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)
         setFullScreen(enabled)
         dialog.dismiss()
+        activity.window.decorView.post {
+            applyWindowFullscreen(activity, enabled)
+        }
     }
     fun modal() {
         dialog.setCancelable(false)

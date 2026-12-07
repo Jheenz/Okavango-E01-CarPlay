@@ -1174,11 +1174,23 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
                 android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            handler.postDelayed({ reapplyFullscreenWindowIfEnabled() }, 50)
+            handler.postDelayed({ reapplyFullscreenWindowIfEnabled() }, 300)
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+        }
+    }
+    private fun reapplyFullscreenWindowIfEnabled() {
+        if (!destroyed && prefs.getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.decorView.systemUiVisibility =
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         }
     }
     private fun resumeAfterVpn() {
