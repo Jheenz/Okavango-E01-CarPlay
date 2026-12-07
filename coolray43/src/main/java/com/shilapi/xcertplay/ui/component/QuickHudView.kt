@@ -42,12 +42,16 @@ class QuickHudView(
     private val onToggleNight: () -> Unit,
     private val onExit: () -> Unit,
     private val onDismiss: () -> Unit,
+    private val onBackToHome: () -> Unit = {},
+    private val onBackToCarPlay: () -> Unit = {},
 ) : FrameLayout(context) {
 
     private val disconnectButton: TextView
     private val audioButton: TextView
     private val nightButton: TextView
     private val exitButton: TextView
+    private val homeButton: TextView
+    private val carPlayButton: TextView
     private val channelStrip: HorizontalScrollView
     private val channelRow: LinearLayout
     private val channels = mutableListOf<TextView>()
@@ -55,6 +59,7 @@ class QuickHudView(
     private var isNight = night
     private var audioStream = audioStream
     private var exitArmed = false
+    private var connected = false
 
     private val disarmExit = Runnable {
         exitArmed = false
@@ -96,11 +101,24 @@ class QuickHudView(
             isClickable = true
         }
 
+        homeButton = action(tr("На главный", "Back to home")) {
+            scheduleAutoHide()
+            onBackToHome()
+        }
+        bar.addView(homeButton, barParams(first = true))
+
+        carPlayButton = action(tr("В CarPlay", "Back to CarPlay")) {
+            scheduleAutoHide()
+            onBackToCarPlay()
+        }
+        carPlayButton.visibility = View.GONE
+        bar.addView(carPlayButton, barParams())
+
         disconnectButton = action(tr("Отключить", "Disconnect")) {
             scheduleAutoHide()
             onDisconnect()
         }
-        bar.addView(disconnectButton, barParams(first = true))
+        bar.addView(disconnectButton, barParams())
 
         audioButton = action(tr("Аудиоканал", "Audio routing")) {
             if (channelStrip.visibility == View.VISIBLE) {
@@ -184,6 +202,11 @@ class QuickHudView(
         if (channels.isNotEmpty()) {
             for (index in channels.indices) paintChannel(index, index == audioStream)
         }
+    }
+
+    fun setConnected(isConnected: Boolean) {
+        connected = isConnected
+        carPlayButton.visibility = if (connected) View.VISIBLE else View.GONE
     }
 
     override fun onDetachedFromWindow() {
