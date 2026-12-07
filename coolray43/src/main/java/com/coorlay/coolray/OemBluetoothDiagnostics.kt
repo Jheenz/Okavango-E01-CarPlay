@@ -40,6 +40,11 @@ object OemBluetoothDiagnostics {
         val publicGocsdkPackage: Boolean,
         val publicGocsdkService: Boolean,
         val factoryRadioCloseOpenCommands: Boolean,
+        val neusoftBtManagerService: Boolean,
+        val neusoftSettings: Boolean,
+        val nforetekBluetoothService: Boolean,
+        val gocSerialFds: List<String>,
+        val androidBluetoothProcesses: String,
     )
 
     fun gocRuntime(context: Context): GocRuntimeObservation {
@@ -101,6 +106,54 @@ object OemBluetoothDiagnostics {
             info.enabled && info.applicationInfo.enabled
         } catch (_: Throwable) { false }
 
+        val neusoftManager = try {
+            val app = context.applicationContext ?: context
+            val snapshot = OkavangoFactoryBluetooth.read(app, 1500)
+            snapshot
+        } catch (_: Throwable) {
+            null
+        }
+        val neusoftSettings = neusoftManager != null
+        val neusoftBtManagerService = try {
+            val packageName = OemBluetoothControl.resolve(context)
+            packageName == OkavangoFactoryBluetooth.PACKAGE
+        } catch (_: Throwable) { false }
+        val nforetekBluetooth = try {
+            val info = context.packageManager.getServiceInfo(
+                ComponentName(NFORETEK_PACKAGE, "com.nforetek.bt.service.NfServiceBluetooth"),
+                0,
+            )
+            info.enabled && info.applicationInfo.enabled
+        } catch (_: Throwable) { false }
+
+        val gocSerialFds = mutableListOf<String>()
+        val androidBtProcesses = mutableListOf<String>()
+        for (dir in File("/proc").listFiles().orEmpty()) {
+            val pid = dir.name.toIntOrNull() ?: continue
+            try {
+                val comm = File(dir, "comm").readText().trim()
+                if (comm.contains("gocsdk", true)) {
+                    val fdDir = File(dir, "fd")
+                    fdDir.listFiles()?.forEach { fd ->
+                        val target = try { fd.canonicalPath } catch (_: Throwable) {
+                            try { java.io.FileInputStream(fd).fd.toString() } catch (_: Throwable) { "" }
+                        }
+                        if (target.contains("goc_serial", true) ||
+                            target.contains("/dev/pts/", true) ||
+                            target.contains("goc_", true)
+                        ) {
+                            gocSerialFds += "pid=$pid fd=${fd.name} target=$target"
+                        }
+                    }
+                }
+                if (comm.contains("bluetooth", true) ||
+                    comm.contains("com.android.bluetooth", true)
+                ) {
+                    androidBtProcesses += "pid=$pid comm=$comm"
+                }
+            } catch (_: Throwable) {}
+        }
+
         val serialNode = try {
             serial.canonicalPath
         } catch (_: Throwable) {
@@ -122,6 +175,11 @@ object OemBluetoothDiagnostics {
             publicGocsdkPackage = publicGocsdkPackage,
             publicGocsdkService = publicGocsdkService,
             factoryRadioCloseOpenCommands = true,
+            neusoftBtManagerService = neusoftBtManagerService,
+            neusoftSettings = neusoftSettings,
+            nforetekBluetoothService = nforetekBluetooth,
+            gocSerialFds = gocSerialFds,
+            androidBluetoothProcesses = if (androidBtProcesses.isEmpty()) "none matched" else androidBtProcesses.joinToString("; "),
         )
     }
 
@@ -143,6 +201,11 @@ object OemBluetoothDiagnostics {
             "Public Goodocom GocsdkService class=${o.publicGocsdkService}",
             "Public Goodocom descriptors=${PUBLIC_GOCSDK_SERVICE_DESCRIPTOR};${PUBLIC_GOCSDK_CALLBACK_DESCRIPTOR}",
             "Factory radio close/open commands=P0/P1 read-only-capability-known=${o.factoryRadioCloseOpenCommands}",
+            "Neusoft BtManagerService=${o.neusoftBtManagerService}",
+            "Neusoft IBtSettings read-only Binder=${o.neusoftSettings}",
+            "Nforetek NfServiceBluetooth=${o.nforetekBluetoothService}",
+            "GOC serial FDs=${if (o.gocSerialFds.isEmpty()) "none observed" else o.gocSerialFds.joinToString(", ")}",
+            "Android Bluetooth processes=${o.androidBluetoothProcesses}",
             "UUID128 native activation=disabled",
         ).joinToString("\n")
     }

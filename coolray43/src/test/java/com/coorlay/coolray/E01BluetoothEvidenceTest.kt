@@ -56,6 +56,19 @@ class E01BluetoothEvidenceTest {
         )
     }
 
+    @Test fun factoryRadioP0P1PathRemainsReadinessOnly() {
+        assertTrue(OemBluetoothDiagnostics.NFORETEK_PACKAGE.isNotBlank())
+        assertEquals("com.neusoft.geely.btphone.nf", OkavangoFactoryBluetooth.PACKAGE)
+        assertEquals(
+            "com.neusoft.geely.btphone.service.IBtPhoneManager",
+            OkavangoFactoryBluetooth.MANAGER_DESCRIPTOR,
+        )
+        assertEquals(
+            "com.ecarx.xui.adaptapi.bt1.settings.IBtSettings",
+            OkavangoFactoryBluetooth.SETTINGS_DESCRIPTOR,
+        )
+    }
+
     @Test fun vf12lqjLifecycleDecisionNeverAllowsNativeActivation() {
         val snapshot = E01VendorBluetoothLifecycle.Snapshot(
             device = "VF12LQJ",
