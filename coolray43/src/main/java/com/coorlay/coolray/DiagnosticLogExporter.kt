@@ -229,6 +229,7 @@ object DiagnosticLogExporter {
                 section("Settings", ConnectionDiagnostics.settings(context).joinToString("\n"))
                 section("Bluetooth", bluetooth?.describe() ?: "Bluetooth diagnostics not finished")
                 section("Built-in Neusoft Bluetooth", OemBluetoothDiagnostics.collect(context))
+                section("VF12LQJ GOC/serial read-only probe", OemBluetoothDiagnostics.gocRuntimeReport(context))
                 section("Wi-Fi and head-unit hotspot", ConnectionDiagnostics.wifi(context).joinToString("\n"))
                 section("USB now", ConnectionDiagnostics.usb(context).joinToString("\n"))
                 section("System and network", system(context))

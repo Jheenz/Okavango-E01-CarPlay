@@ -20,6 +20,120 @@ object OemBluetoothDiagnostics {
     const val PACKAGE = "com.neusoft.geely.btphone"
     const val UI_PACKAGE = "bt.ecarxtestn.com.btphoneapp" // KC2_btphoneApp manifest in the factory OTA.
 
+    data class GocRuntimeObservation(
+        val gocProcess: String,
+        val gocServiceProperty: String,
+        val gocSha256: String?,
+        val serialNode: String,
+        val serialReadable: Boolean,
+        val serialWritable: Boolean,
+        val gocSerialSocket: Boolean,
+        val gocSppSocket: Boolean,
+        val gocHciSocket: Boolean,
+        val nforetekService: Boolean,
+        val gocsdkBinderNames: List<String>,
+    )
+
+    fun gocRuntime(context: Context): GocRuntimeObservation {
+        val gocProcesses = mutableListOf<String>()
+        try {
+            File("/proc").listFiles()?.forEach { dir ->
+                val pid = dir.name.toIntOrNull() ?: return@forEach
+                try {
+                    val comm = File(dir, "comm").readText().trim()
+                    if (comm.contains("gocsdk", true)) {
+                        val exe = try { java.io.File(dir, "exe").canonicalPath } catch (_: Throwable) {
+                            try { File("/proc/$pid/cmdline").readBytes().toString(Charsets.UTF_8).replace('\u0000', ' ').trim() }
+                            catch (_: Throwable) { "" }
+                        }
+                        gocProcesses += "pid=$pid comm=$comm exe=$exe"
+                    }
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+
+        val gocProperty = try {
+            val cls = Class.forName("android.os.SystemProperties")
+            cls.getMethod("get", String::class.java).invoke(null, "init.svc.gocsdk")?.toString().orEmpty()
+        } catch (_: Throwable) { "unavailable" }
+
+        val serial = File("/dev/goc_serial")
+        val unix = try { File("/proc/net/unix").readText() } catch (_: Throwable) { "" }
+
+        val binderNames = mutableListOf<String>()
+        try {
+            val manager = Class.forName("android.os.ServiceManager")
+            val getService = manager.getMethod("getService", String::class.java)
+            for (name in listOf(
+                "GocsdkService",
+                "GocsdkCommandService",
+                "com.goodocom.gocsdkserver.GocsdkService",
+                "com.nforetek.bt",
+            )) {
+                val binder = getService.invoke(null, name)
+                if (binder != null) binderNames += "$name=accessible"
+            }
+        } catch (_: Throwable) {}
+
+        val nforetek = try {
+            val info = context.packageManager.getPackageInfo(NFORETEK_PACKAGE, PackageManager.GET_SERVICES)
+            info.applicationInfo?.enabled == true &&
+                info.services.orEmpty().any { it.name == "com.nforetek.bt.service.NfServiceSpp" }
+        } catch (_: Throwable) { false }
+
+        val serialNode = try {
+            serial.canonicalPath
+        } catch (_: Throwable) {
+            serial.absolutePath
+        }
+
+        return GocRuntimeObservation(
+            gocProcess = gocProcesses.ifEmpty { listOf("no gocsdk process matched") }.joinToString("; "),
+            gocServiceProperty = gocProperty.ifBlank { "empty" },
+            gocSha256 = sha256(File("/system/bin/gocsdk")),
+            serialNode = serialNode,
+            serialReadable = serial.canRead(),
+            serialWritable = serial.canWrite(),
+            gocSerialSocket = unix.lines().any { it.endsWith("goc_serial") },
+            gocSppSocket = unix.lines().any { it.endsWith("goc_spp") },
+            gocHciSocket = unix.lines().any { it.endsWith("goc_hci") },
+            nforetekService = nforetek,
+            gocsdkBinderNames = binderNames,
+        )
+    }
+
+    fun gocRuntimeReport(context: Context): String {
+        val o = gocRuntime(context)
+        return listOf(
+            "GOC native activation: disabled",
+            "GOC process: ${o.gocProcess}",
+            "GOC init service: ${o.gocServiceProperty}",
+            "GOC stock SHA-256: ${o.gocSha256 ?: "unavailable"}",
+            "GOC serial node: ${o.serialNode}",
+            "GOC serial readable=${o.serialReadable} writable=${o.serialWritable}",
+            "GOC reserved socket goc_serial=${o.gocSerialSocket}",
+            "GOC reserved socket goc_spp=${o.gocSppSocket}",
+            "GOC reserved socket goc_hci=${o.gocHciSocket}",
+            "Nforetek NfServiceSpp declaration=${o.nforetekService}",
+            "Gocsdk Binder probes=${if (o.gocsdkBinderNames.isEmpty()) "no known name accessible" else o.gocsdkBinderNames.joinToString(", ")}",
+        ).joinToString("\n")
+    }
+
+    private fun sha256(file: File): String? = try {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    } catch (_: Throwable) {
+        null
+    }
+
     @Suppress("DEPRECATION")
     fun collect(context: Context): String {
         val lines = mutableListOf<String>()

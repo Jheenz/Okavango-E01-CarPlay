@@ -308,6 +308,18 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             tr("Открыть журнал", "Open journal") to { panel.close(); showJournal() },
             tr("Сохранить лог на флешку", "Save log to USB stick") to { panel.close(); chooseLogDirectory() },
             tr("Очистить журнал", "Clear journal") to { panel.close(); confirmClearPreviousJournal() }, primary = 1)
+        val goc = panel.section(tr("Готовность GOC/serial", "GOC/serial readiness"))
+        panel.note(goc, tr(
+            "Только чтение: процесс gocsdk, SerialPort, reserved sockets и доступность Binder. Команды не отправляются.",
+            "Read-only: gocsdk process, SerialPort, reserved sockets and Binder availability. No commands are sent.",
+        ))
+        panel.action(tr("Проверить GOC/serial", "Probe GOC/serial"), primary = true) {
+            journal.execute {
+                val report = OemBluetoothDiagnostics.gocRuntimeReport(activity.applicationContext)
+                report.lineSequence().forEach { host.log(it, display = false) }
+                host.log("GOC/serial probe complete; native activation remains disabled", display = true)
+            }
+        }
         val details = panel.section(tr("Подробности", "Details"))
         setting(panel, details, DETAILED_LOGS, BuildConfig.DETAILED_LOGS_DEFAULT, tr("Подробный журнал", "Detailed journal"),
             tr("Пакеты, FPS, счётчики Wi-Fi и журнал штатного Bluetooth. Включайте только для поиска сбоя; действует со следующего подключения",
