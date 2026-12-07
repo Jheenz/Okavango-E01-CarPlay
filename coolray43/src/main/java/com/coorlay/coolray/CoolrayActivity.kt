@@ -320,7 +320,15 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 quickBar.setNight(quickNight)
             },
             onExit = { quickBar.dismissNow(); stopSession(releaseHotspot = true); finish() },
-            onDismiss = { quickBar.dismissNow() })
+            onDismiss = { quickBar.dismissNow() },
+            onBackToHome = {
+                quickBar.dismissNow()
+                if (controller != null) showAppMenu() else showHome()
+            },
+            onBackToCarPlay = {
+                quickBar.dismissNow()
+                if (controller != null && videoActive) showCarPlayView()
+            })
         root.addView(quickBar, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // Newer test Android has a software navigation bar; the API-18 head unit
@@ -1113,6 +1121,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         // After the USB-attach and VPN paths have had their turn; the root installer opens coorlay when it is done.
         handler.removeCallbacks(probeTick)
         if (BuildConfig.WIRELESS_ENABLED) handler.postDelayed(probeTick, WIFI_DIRECT_PROBE_DELAY_MS)
+        applySettingsFullScreen()
         // Some factory permission activities omit the result callback. Confirm the actual grant.
         if (pendingVpn && vpnWindowDeparted) {
             resumeAfterVpn()
@@ -1145,6 +1154,22 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 log("WIFI-DIRECT silent check finished ready=$ready", display = false)
                 afterProbe?.also { afterProbe = null }?.invoke()
             }
+        }
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applySettingsFullScreen()
+    }
+    private fun applySettingsFullScreen() {
+        if (prefs.getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            window.decorView.systemUiVisibility =
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_VISIBLE
         }
     }
     private fun resumeAfterVpn() {
@@ -1550,6 +1575,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             ThreeFingerSwipeDetector.Decision.TRIGGER -> {
                 quickBar.setNight(quickNight)
                 quickBar.setAudioStream(prefs.getInt("e01NavigationStream", android.media.AudioManager.STREAM_MUSIC))
+                quickBar.setConnected(controller != null && videoActive)
                 quickBar.open()
             }
             else -> Unit
@@ -1677,11 +1703,13 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         handler.removeCallbacks(hideSessionBar)
         home.visibility = View.VISIBLE; sessionBar.visibility = View.GONE
         home.carPlayRunning(null)
+        quickBar.setConnected(false)
     }
     /** CarPlay full screen; Back opens the two buttons. */
     private fun showCarPlayView() {
         menuOverCarPlay = false
         home.visibility = View.GONE; sessionBar.visibility = View.GONE
+        quickBar.setConnected(true)
     }
     /** «Назад»: the coorlay home screen while CarPlay keeps running underneath. */
     private fun showAppMenu() {
@@ -1690,6 +1718,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         sessionBar.visibility = View.GONE
         home.visibility = View.VISIBLE
         home.carPlayRunning(sessionWireless)
+        quickBar.setConnected(true)
         log("CarPlay keeps running under the coorlay menu", display = false)
     }
     /**

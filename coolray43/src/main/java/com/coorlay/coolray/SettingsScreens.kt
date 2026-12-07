@@ -72,8 +72,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         PHONE("Bluetooth", "Bluetooth", "Выбор телефона и сопряжение", "Phone choice and pairing", 3),
         VEHICLE("Автомобиль", "Vehicle", "Руль, приборная панель и быстрые действия",
             "Steering wheel, instrument panel and quick actions", 6),
-        BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0),
-        DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4);
+        DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4),
+        BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0);
 
         val title get() = tr(ruTitle, enTitle)
         val description get() = tr(ruDescription, enDescription)
@@ -87,12 +87,21 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         }
     }
 
+    companion object {
+        const val SETTINGS_FULL_SCREEN = "settingsFullScreen"
+    }
+
     fun settingsMenu() = openSettings(null)
 
     private fun open(section: Section) = openSettings(section)
 
     private fun openSettings(initial: Section?) {
-        val panel = CoorlayPanel(activity, "", cockpit = true)
+        val panel = CoorlayPanel(
+            activity,
+            "",
+            cockpit = true,
+            fullScreen = host.prefs.getBoolean(SETTINGS_FULL_SCREEN, true),
+        )
         var current: Section? = null
         fun render(section: Section?) {
             if (current == Section.PHONE && section != Section.PHONE) {
@@ -283,6 +292,15 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     }
 
     private fun connectionSettings(panel: CoorlayPanel) {
+        val display = panel.section(tr("Экран настроек", "Settings screen"))
+        setting(
+            panel,
+            display,
+            SETTINGS_FULL_SCREEN,
+            true,
+            tr("Настройки на весь экран", "Full-screen settings"),
+            tr("Скрыть нижнюю системную панель автомобиля", "Hide the vehicle bottom navigation bar"),
+        ) { enabled -> panel.setFullScreen(enabled) }
         // Firmware Wi-Fi diagnostics go to the journal; the form shows only the settings.
         if (BuildConfig.DEBUG) {
             journal.execute { ConnectionDiagnostics.wifi(activity.applicationContext).forEach { host.log(it, display = false) } }

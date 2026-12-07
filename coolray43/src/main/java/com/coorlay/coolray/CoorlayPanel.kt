@@ -42,7 +42,9 @@ internal object CoorlayStyle {
 }
 
 internal class CoorlayPanel(private val activity: Activity, title: String, subtitle: String = "",
-    private val cockpit: Boolean = false) {
+    private val cockpit: Boolean = false,
+    private var fullScreen: Boolean = false,
+) {
     private companion object {
         /** Room below the content for the OEM bar (it covers the screen's bottom edge). */
         const val BOTTOM_ROOM = 96
@@ -60,7 +62,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
         orientation = LinearLayout.VERTICAL
         // The OEM climate/app bar covers the bottom of the screen: the end of every list must be
         // able to scroll above it.
-        setPadding(0, 0, dp(14), dp(BOTTOM_ROOM))
+        setPadding(0, 0, dp(14), if (fullScreen) 0 else dp(BOTTOM_ROOM))
     }
     private val footer = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
     private val navigationRail = LinearLayout(activity).apply {
@@ -198,6 +200,23 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     fun show() {
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setFullScreen(fullScreen)
+    }
+    fun setFullScreen(enabled: Boolean) {
+        fullScreen = enabled
+        body.setPadding(0, 0, dp(14), if (enabled) 0 else dp(BOTTOM_ROOM))
+        dialog.window?.apply {
+            if (enabled) {
+                addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else {
+                clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
     }
     /** Shows the end of the content, e.g. the newest journal lines. */
     fun scrollToEnd() {

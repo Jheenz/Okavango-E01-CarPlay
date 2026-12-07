@@ -40,6 +40,35 @@ class E01QuickBarTest {
         }
     }
 
+    @Test fun quickBarCanReturnToHomeAndCarPlay() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var home = 0
+            var carPlay = 0
+            val bar = QuickHudView(
+                RuntimeEnvironment.getApplication(),
+                false,
+                3,
+                {},
+                {},
+                {},
+                {},
+                {},
+                onBackToHome = { home++ },
+                onBackToCarPlay = { carPlay++ },
+            )
+            bar.open()
+            bar.setConnected(true)
+            click(bar, "Back to home")
+            click(bar, "Back to CarPlay")
+            assertEquals(1, home)
+            assertEquals(1, carPlay)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
     private fun click(view: View, text: String): Boolean {
         if (view is TextView && view.text.toString() == text) return view.performClick()
         if (view is ViewGroup) {
