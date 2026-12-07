@@ -363,13 +363,19 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(12))
         }
-        row.addView(label(title, 20f, true))
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(label(title, 20f, true), LinearLayout.LayoutParams(0, -2, 1f))
         val value = android.widget.TextView(activity).apply {
             textSize = 16f
             setTextColor(mutedColor)
-            setPadding(0, dp(4), 0, dp(8))
+            gravity = Gravity.END
         }
-        row.addView(value)
+        header.addView(value, LinearLayout.LayoutParams(-2, -2))
+        row.addView(header)
+        row.addView(label(description, 15f).apply { setPadding(0, dp(4), 0, dp(6)) })
         val seek = android.widget.SeekBar(activity).apply {
             this.max = max - min
             progress = prefs.getInt(key, default).coerceIn(min, max) - min
@@ -429,6 +435,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             val icon = when (kind) {
                 0 -> R.drawable.ic_settings_wallpaper
                 2 -> R.drawable.ic_settings_wifi
+                3 -> R.drawable.ic_audio
                 4 -> R.drawable.ic_settings_diagnostics
                 6 -> R.drawable.ic_settings_vehicle
                 else -> null

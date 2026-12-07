@@ -377,11 +377,11 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             zoomRows.forEach { (value, row) -> panel.chosen(row, value == key) }
             host.refreshCarPlayResolution()
         }
-        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Больше места по краям", "More room around the interface"),
+        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Компактный интерфейс на весь экран", "Smaller UI across the full screen"),
             selected == "small") { choose("small", tr("малый", "small")) }
         zoomRows["medium"] = panel.choice(zoom, tr("Средний", "Medium"), tr("Стандартный размер", "Standard size"),
             selected == "medium") { choose("medium", tr("средний", "medium")) }
-        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Больше интерфейс, меньше поля по краям", "Larger interface, less edge space"),
+        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Крупный интерфейс на весь экран", "Larger UI across the full screen"),
             selected == "large") { choose("large", tr("крупный", "large")) }
     }
 
@@ -394,18 +394,18 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             manager.setStreamVolume(stream, index, 0)
         }
         panel.range(audio, tr("Музыка", "Music"), tr("Песни и мультимедиа", "Songs and media"),
-            "audioMediaVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+            "audioMediaVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
         panel.range(audio, tr("Навигация", "Navigation"), tr("Голосовые подсказки навигатора", "Navigation voice prompts"),
-            "audioNavigationVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+            "audioNavigationVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
         panel.range(audio, tr("Siri и голос", "Siri and voice"), tr("Ответы Siri и голосовые сообщения", "Siri replies and voice prompts"),
-            "audioSiriVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+            "audioSiriVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
         panel.range(audio, tr("Телефонные звонки", "Phone calls"), tr("Разговор и динамик звонка", "Call speech and earpiece"),
-            "audioCallVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+            "audioCallVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
 
         val microphone = panel.section(tr("Микрофон", "Microphone"))
         panel.range(microphone, tr("Усиление микрофона", "Microphone gain"),
             tr("Увеличьте для тихих звонков и Siri", "Increase for quiet calls and Siri"),
-            "audioMicGain", 100, 50, 200) { gain ->
+            "audioMicGain", 100, 50, 250) { gain ->
                 host.log(tr("Усиление микрофона: $gain%", "Microphone gain: $gain%"), display = false)
             }
         panel.note(microphone, tr(
