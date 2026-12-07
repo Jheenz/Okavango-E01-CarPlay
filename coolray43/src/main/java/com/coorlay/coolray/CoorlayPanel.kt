@@ -198,6 +198,8 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     }
 
     fun show() {
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setFullScreen(fullScreen)
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setFullScreen(fullScreen)
@@ -205,6 +207,18 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     fun setFullScreen(enabled: Boolean) {
         fullScreen = enabled
         body.setPadding(0, 0, dp(14), if (enabled) 0 else dp(BOTTOM_ROOM))
+        activity.window.apply {
+            if (enabled) {
+                addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                decorView.systemUiVisibility =
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else {
+                clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
         dialog.window?.apply {
             if (enabled) {
                 addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
