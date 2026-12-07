@@ -387,22 +387,20 @@ internal class SettingsScreens(private val activity: Activity, private val host:
 
     private fun audioSettings(panel: CoorlayPanel) {
         val audio = panel.section(tr("Громкость", "Volume"))
-        val manager = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-        fun streamPercent(stream: Int, percent: Int) {
-            val max = manager.getStreamMaxVolume(stream)
-            val index = ((percent.coerceIn(0, 100).toFloat() / 100f) * max).toInt()
-            manager.setStreamVolume(stream, index, 0)
-        }
         panel.range(audio, tr("Музыка", "Music"), tr("Песни и мультимедиа", "Songs and media"),
-            "audioMediaVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+            "audioMediaVolume", 100, 0, 150) {}
         panel.range(audio, tr("Навигация", "Navigation"), tr("Голосовые подсказки навигатора", "Navigation voice prompts"),
-            "audioNavigationVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+            "audioNavigationVolume", 100, 0, 150) {}
         panel.range(audio, tr("Siri и голос", "Siri and voice"), tr("Ответы Siri и голосовые сообщения", "Siri replies and voice prompts"),
-            "audioSiriVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+            "audioSiriVolume", 100, 0, 150) {}
         panel.range(audio, tr("Телефонные звонки", "Phone calls"), tr("Разговор и динамик звонка", "Call speech and earpiece"),
-            "audioCallVolume", 100, 0, 150) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+            "audioCallVolume", 100, 0, 150) {}
 
         val microphone = panel.section(tr("Микрофон", "Microphone"))
+        setting(panel, microphone, "usePhoneMicrophone", false,
+            tr("Использовать микрофон iPhone", "Use iPhone microphone"),
+            tr("Для звонков и Siri использовать встроенный микрофон iPhone вместо микрофона магнитолы",
+                "Use the iPhone's built-in microphone for calls and Siri instead of the head-unit microphone"))
         panel.range(microphone, tr("Усиление микрофона", "Microphone gain"),
             tr("Увеличьте для тихих звонков и Siri", "Increase for quiet calls and Siri"),
             "audioMicGain", 100, 50, 250) { gain ->

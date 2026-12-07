@@ -72,7 +72,7 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
                 format.audioType.contains("siri", true) -> prefs.getInt("audioSiriVolume", 100)
             stream != AudioManager.STREAM_MUSIC -> prefs.getInt("audioNavigationVolume", 100)
             else -> prefs.getInt("audioMediaVolume", 100)
-        }.coerceIn(0, 100)
+        }.coerceIn(0, 150)
         audio[id] = LegacyAudioRenderer(format, firstSample, focus, report, stream, gainPercent / 100f)
         audioEverStarted = true
     }
@@ -82,8 +82,11 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     override fun onAudioStopped(id: AudioStreamId) { audio.remove(id)?.close() }
     override fun onMicrophoneStarted(id: AudioStreamId, config: MicrophoneConfig) {
         val gainPercent = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
-            .getInt("audioMicGain", 100).coerceIn(50, 200)
-        val mic = MicrophoneUplink(config, onStats = report, micGain = gainPercent / 100f)
+            .getInt("audioMicGain", 100).coerceIn(50, 250)
+        val usePhoneMic = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getBoolean("usePhoneMicrophone", false)
+        val mic = MicrophoneUplink(config, onStats = report, micGain = gainPercent / 100f,
+            usePhoneMic = usePhoneMic)
         microphones.put(id, mic)?.close()
         if (mic.start()) report("Microphone: ${mic.status}")
         else { microphones.remove(id)?.close(); report("Microphone unavailable: ${mic.status}") }
