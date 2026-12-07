@@ -144,6 +144,13 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         override fun wallpaperChanged() = home.invalidate()
         override fun vehicleSettingsChanged() = updateVehicleFeatures()
         override fun refreshCarPlayResolution() = updateVideoBounds()
+        override val carPlayActive get() = this@CoolrayActivity.controller != null && this@CoolrayActivity.videoActive
+        override fun reconnectCarPlay() {
+            val wireless = this@CoolrayActivity.sessionWireless
+            stopAuto("fullscreen resolution")
+            this@CoolrayActivity.stopSession(releaseHotspot = true)
+            handler.postDelayed({ if (!destroyed) connect(wireless, manual = true) }, 500)
+        }
     }
     private lateinit var screen: SurfaceView
     private lateinit var cornerMask: CarPlayCornerMask

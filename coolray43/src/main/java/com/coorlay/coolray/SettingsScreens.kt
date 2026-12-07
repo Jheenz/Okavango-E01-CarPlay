@@ -39,6 +39,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         fun wallpaperChanged()
         fun vehicleSettingsChanged()
         fun refreshCarPlayResolution()
+        val carPlayActive: Boolean
+        fun reconnectCarPlay()
     }
 
     // Off the journal worker: a 3 MB export must not delay journal writes or the folder picker.
@@ -337,6 +339,19 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         ) { enabled ->
             panel.setFullScreen(enabled)
             host.refreshCarPlayResolution()
+            if (host.carPlayActive) {
+                val reconnect = CoorlayPanel(activity,
+                    tr("Переподключение рекомендуется", "Reconnect recommended"),
+                    tr("Размер экрана изменён. Переподключите CarPlay, чтобы применить новое разрешение.",
+                        "The screen size changed. Reconnect CarPlay to apply the new resolution."),
+                )
+                reconnect.action(tr("Переподключить сейчас", "Reconnect now"), primary = true) {
+                    reconnect.close()
+                    host.reconnectCarPlay()
+                }
+                reconnect.action(tr("Позже", "Later")) { }
+                reconnect.show()
+            }
         }
     }
 
