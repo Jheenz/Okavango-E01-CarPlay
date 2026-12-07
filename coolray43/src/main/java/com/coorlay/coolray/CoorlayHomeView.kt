@@ -48,7 +48,7 @@ class CoorlayHomeView(context: Context, private val actions: List<() -> Unit>) :
         rail.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
         rail.addView(railButton(tr("Настройки", "Settings"), R.drawable.ic_rail_settings, actions[2]),
             LinearLayout.LayoutParams(-1, dp(54)))
-        rail.addView(railButton(tr("Выход", "Exit"), R.drawable.ic_geely, actions[3]),
+        rail.addView(railButton(tr("Выход", "Exit"), R.drawable.ic_rail_exit, actions[3]),
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
 
         val content = LinearLayout(context).apply {
@@ -90,7 +90,7 @@ class CoorlayHomeView(context: Context, private val actions: List<() -> Unit>) :
             tr("Подключение и интеграция автомобиля", "Connection and vehicle integration"), actions[2]),
             LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = dp(12) })
         side.addView(quickCard(tr("Выход", "Exit"),
-            tr("Закрыть приложение", "Close the application"), actions[3], R.drawable.ic_geely),
+            tr("Закрыть приложение", "Close the application"), actions[3]),
             LinearLayout.LayoutParams(-1, 0, 1f))
         side.addView(label(tr("Версия ${BuildConfig.VERSION_NAME}", "Version ${BuildConfig.VERSION_NAME}"), 12f, MUTED),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -121,18 +121,13 @@ class CoorlayHomeView(context: Context, private val actions: List<() -> Unit>) :
         }
     }
 
-    private fun quickCard(title: String, description: String, action: () -> Unit, icon: Int? = null) = column().apply {
+    private fun quickCard(title: String, description: String, action: () -> Unit) = column().apply {
         gravity = Gravity.CENTER_VERTICAL
         background = pressable(CARD)
         setPadding(dp(24), dp(16), dp(24), dp(16))
         isClickable = true
         isFocusable = true
         contentDescription = "$title. $description"
-        if (icon != null) addView(ImageView(context).apply {
-            setImageResource(icon)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-        }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(8) })
         addView(label(title, 23f, TEXT, true))
         addView(label(description, 15f, MUTED), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         setOnClickListener { action() }
