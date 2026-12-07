@@ -94,9 +94,8 @@ object OemBluetoothControl {
                 val packageName = resolve(app)
                     ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
                 val service = "$packageName$SERVICE_SUFFIX"
-                val action = "$packageName$ACTION_SUFFIX"
                 bound = app.bindService(
-                    Intent(action).setComponent(ComponentName(packageName, service)),
+                    Intent().setComponent(ComponentName(packageName, service)),
                     connection,
                     Context.BIND_AUTO_CREATE,
                 )
@@ -167,8 +166,7 @@ object OemBluetoothControl {
                         val packageName = resolve(app)
                             ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
                         val service = "$packageName$SERVICE_SUFFIX"
-                        val action = "$packageName$ACTION_SUFFIX"
-                        bound = app.bindService(Intent(action).setComponent(ComponentName(packageName, service)),
+                        bound = app.bindService(Intent().setComponent(ComponentName(packageName, service)),
                             connection, Context.BIND_AUTO_CREATE)
                         report("OEM BT bind accepted=$bound")
                         if (!bound) {

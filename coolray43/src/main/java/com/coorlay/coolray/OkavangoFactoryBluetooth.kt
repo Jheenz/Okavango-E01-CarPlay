@@ -55,7 +55,7 @@ object OkavangoFactoryBluetooth {
         handler.post {
             try {
                 bound = app.bindService(
-                    Intent(ACTION).setComponent(ComponentName(PACKAGE, SERVICE)),
+                    Intent().setComponent(ComponentName(PACKAGE, SERVICE)),
                     connection,
                     Context.BIND_AUTO_CREATE,
                 )
