@@ -77,6 +77,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             "Steering wheel, instrument panel and quick actions", 6),
         DISPLAY("Экран", "Display", "Полный экран и отображение приложения",
             "Full screen and application display", 5),
+        AUDIO("Аудио", "Audio", "Музыка, навигация, Siri и микрофон",
+            "Music, navigation, Siri and microphone", 3),
         BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0),
         DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4);
 
@@ -133,6 +135,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 Section.PHONE -> phoneSettings(panel)
                 Section.VEHICLE -> vehicleSettings(panel)
                 Section.DISPLAY -> displaySettings(panel)
+                Section.AUDIO -> audioSettings(panel)
+                Section.AUDIO -> audioSettings(panel)
                 Section.BACKGROUND -> backgroundSettings(panel)
                 Section.DIAGNOSTICS -> diagnosticsSettings(panel)
             }
@@ -363,6 +367,51 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 reconnect.show()
             }
         }
+
+        val zoom = panel.section(tr("Масштаб интерфейса", "CarPlay interface zoom"))
+        val selected = host.prefs.getString("carPlayZoom", "medium") ?: "medium"
+        val zoomRows = mutableMapOf<String, View>()
+        fun choose(key: String, label: String) {
+            host.prefs.edit().putString("carPlayZoom", key).apply()
+            host.log(tr("Масштаб интерфейса: $label", "Interface zoom: $label"), display = false)
+            zoomRows.forEach { (value, row) -> panel.chosen(row, value == key) }
+            host.refreshCarPlayResolution()
+        }
+        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Больше места по краям", "More room around the interface"),
+            selected == "small") { choose("small", tr("малый", "small")) }
+        zoomRows["medium"] = panel.choice(zoom, tr("Средний", "Medium"), tr("Стандартный размер", "Standard size"),
+            selected == "medium") { choose("medium", tr("средний", "medium")) }
+        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Больше интерфейс, меньше поля по краям", "Larger interface, less edge space"),
+            selected == "large") { choose("large", tr("крупный", "large")) }
+    }
+
+    private fun audioSettings(panel: CoorlayPanel) {
+        val audio = panel.section(tr("Громкость", "Volume"))
+        val manager = activity.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        fun streamPercent(stream: Int, percent: Int) {
+            val max = manager.getStreamMaxVolume(stream)
+            val index = ((percent.coerceIn(0, 100).toFloat() / 100f) * max).toInt()
+            manager.setStreamVolume(stream, index, 0)
+        }
+        panel.range(audio, tr("Музыка", "Music"), tr("Песни и мультимедиа", "Songs and media"),
+            "audioMediaVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+        panel.range(audio, tr("Навигация", "Navigation"), tr("Голосовые подсказки навигатора", "Navigation voice prompts"),
+            "audioNavigationVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_MUSIC, it) }
+        panel.range(audio, tr("Siri и голос", "Siri and voice"), tr("Ответы Siri и голосовые сообщения", "Siri replies and voice prompts"),
+            "audioSiriVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+        panel.range(audio, tr("Телефонные звонки", "Phone calls"), tr("Разговор и динамик звонка", "Call speech and earpiece"),
+            "audioCallVolume", 100, 0, 100) { streamPercent(android.media.AudioManager.STREAM_VOICE_CALL, it) }
+
+        val microphone = panel.section(tr("Микрофон", "Microphone"))
+        panel.range(microphone, tr("Усиление микрофона", "Microphone gain"),
+            tr("Увеличьте для тихих звонков и Siri", "Increase for quiet calls and Siri"),
+            "audioMicGain", 100, 50, 200) { gain ->
+                host.log(tr("Усиление микрофона: $gain%", "Microphone gain: $gain%"), display = false)
+            }
+        panel.note(microphone, tr(
+            "Изменение вступает в силу при следующем звонке, Siri или сеансе записи.",
+            "Changes take effect on the next call, Siri or recording session.",
+        ))
     }
 
     private fun diagnosticsSettings(panel: CoorlayPanel) {

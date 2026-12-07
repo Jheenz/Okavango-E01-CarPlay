@@ -356,6 +356,42 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
             parent.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
     }
+    fun range(parent: LinearLayout, title: String, description: String, key: String,
+        default: Int, min: Int, max: Int, changed: (Int) -> Unit) {
+        val prefs = activity.getSharedPreferences("coolray43", android.content.Context.MODE_PRIVATE)
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        row.addView(label(title, 20f, true))
+        val value = android.widget.TextView(activity).apply {
+            textSize = 16f
+            setTextColor(mutedColor)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        row.addView(value)
+        val seek = android.widget.SeekBar(activity).apply {
+            this.max = max - min
+            progress = prefs.getInt(key, default).coerceIn(min, max) - min
+            contentDescription = title
+        }
+        fun paint() { value.text = "${seek.progress + min}%"; }
+        paint()
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar, progress: Int, fromUser: Boolean) {
+                paint()
+                if (fromUser) {
+                    val actual = progress + min
+                    prefs.edit().putInt(key, actual).apply()
+                    changed(actual)
+                }
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) {}
+        })
+        row.addView(seek, LinearLayout.LayoutParams(-1, dp(44)))
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
     fun toggle(parent: LinearLayout, title: String, description: String, checked: Boolean): Switch {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL

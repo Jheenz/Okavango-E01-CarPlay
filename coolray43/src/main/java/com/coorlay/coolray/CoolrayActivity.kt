@@ -470,7 +470,12 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     private fun updateVideoBounds(width: Int = content.width, height: Int = content.height) {
         if (width <= 0 || height <= 0) return
         val video = sessionCanvas ?: displaySelection().video
-        val fitted = CarPlayResolution.fit(CarPlayResolution.Size(width, height), video)
+        val zoom = when (prefs.getString("carPlayZoom", "medium")) {
+            "small" -> 0.85f
+            "large" -> 1.15f
+            else -> 1f
+        }
+        val fitted = CarPlayResolution.fit(CarPlayResolution.Size(width, height), video, zoom)
         val params = screen.layoutParams as FrameLayout.LayoutParams
         if (params.width != fitted.width || params.height != fitted.height) {
             params.width = fitted.width; params.height = fitted.height; screen.layoutParams = params
