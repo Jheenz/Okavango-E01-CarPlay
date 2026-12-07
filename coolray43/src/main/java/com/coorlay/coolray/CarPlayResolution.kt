@@ -24,8 +24,8 @@ internal object CarPlayResolution {
         zoom: String? = null): Selection {
         val viewport = if (width >= 2 && height >= 2) Size(width, height) else FACTORY
         val requested = if (!automatic) FACTORY else when (zoom) {
-            "small" -> Size(1920, 640)
-            "large" -> Size(1440, 480)
+            "small" -> Size(1280, 480)
+            "large" -> Size(1920, 640)
             "medium" -> viewport
             else -> viewport
         }
@@ -41,9 +41,7 @@ internal object CarPlayResolution {
             .coerceAtLeast(1).toInt()
         val height = min(viewport.height.toLong(), width.toLong() * video.height / video.width)
             .coerceAtLeast(1).toInt()
-        val zoomedWidth = (width * zoom).toInt().coerceAtLeast(1)
-        val zoomedHeight = (height * zoom).toInt().coerceAtLeast(1)
-        return Size(zoomedWidth, zoomedHeight)
+        return Size(width, height)
     }
 
     private fun scaled(size: Size, factor: Double) = Size(even(size.width * factor), even(size.height * factor))

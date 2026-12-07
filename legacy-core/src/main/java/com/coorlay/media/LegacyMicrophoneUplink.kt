@@ -27,6 +27,7 @@ internal class MicrophoneUplink(
     private val config: MicrophoneConfig,
     private val onStats: (String) -> Unit = {},
     private val micGain: Float = 1f,
+    private val usePhoneMic: Boolean = false,
 ) : Closeable {
     private val running = AtomicBoolean(false)
     private val firstPacketLogged = AtomicBoolean(false)
@@ -48,6 +49,12 @@ internal class MicrophoneUplink(
 
     fun start(): Boolean {
         if (!running.compareAndSet(false, true)) return true
+        if (usePhoneMic) {
+            status = "iPhone microphone selected; head-unit microphone uplink disabled"
+            running.set(false)
+            onStats(status)
+            return false
+        }
 
         val channelMask = if (config.channels >= 2) {
             AndroidAudioFormat.CHANNEL_IN_STEREO
