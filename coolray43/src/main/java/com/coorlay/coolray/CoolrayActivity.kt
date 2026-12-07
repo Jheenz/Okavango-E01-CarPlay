@@ -272,6 +272,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         E01MediaButtons.releaseReceiver(this)
         e01BtAudio.restore()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applySettingsFullScreen()
         val root = FrameLayout(this)
         content = root
         root.setBackgroundColor(Color.BLACK)

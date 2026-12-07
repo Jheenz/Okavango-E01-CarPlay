@@ -198,11 +198,13 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     }
 
     fun show() {
+        val fullScreenPreference = activity.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        setFullScreen(fullScreen)
+        setFullScreen(fullScreenPreference)
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        setFullScreen(fullScreen)
+        setFullScreen(fullScreenPreference)
     }
     fun setFullScreen(enabled: Boolean) {
         fullScreen = enabled
