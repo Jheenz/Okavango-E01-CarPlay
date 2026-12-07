@@ -143,6 +143,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         override fun recordUsbDiagnostics() = this@CoolrayActivity.recordUsbDiagnostics()
         override fun wallpaperChanged() = home.invalidate()
         override fun vehicleSettingsChanged() = updateVehicleFeatures()
+        override fun refreshCarPlayResolution() = updateVideoBounds()
     }
     private lateinit var screen: SurfaceView
     private lateinit var cornerMask: CarPlayCornerMask
@@ -325,10 +326,6 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             onBackToHome = {
                 quickBar.dismissNow()
                 if (controller != null) showAppMenu() else showHome()
-            },
-            onBackToCarPlay = {
-                quickBar.dismissNow()
-                if (controller != null && videoActive) showCarPlayView()
             })
         root.addView(quickBar, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
@@ -457,7 +454,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     /** Always fitted to the screen at full load: the resolution switches were removed (agreed 2026-10-13). */
     private fun displaySelection(): CarPlayResolution.Selection {
         val fallback = android.graphics.Point()
-        windowManager.defaultDisplay.getSize(fallback)
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(fallback)
         val width = content.width.takeIf { it > 0 } ?: fallback.x
         val height = content.height.takeIf { it > 0 } ?: fallback.y
         return CarPlayResolution.select(width, height, automatic = true, reduced = false)

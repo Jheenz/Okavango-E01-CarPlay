@@ -38,6 +38,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         /** The background picture changed; redraw the home screen. */
         fun wallpaperChanged()
         fun vehicleSettingsChanged()
+        fun refreshCarPlayResolution()
     }
 
     // Off the journal worker: a 3 MB export must not delay journal writes or the folder picker.
@@ -72,8 +73,10 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         PHONE("Bluetooth", "Bluetooth", "Выбор телефона и сопряжение", "Phone choice and pairing", 3),
         VEHICLE("Автомобиль", "Vehicle", "Руль, приборная панель и быстрые действия",
             "Steering wheel, instrument panel and quick actions", 6),
-        DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4),
-        BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0);
+        DISPLAY("Экран", "Display", "Полный экран и отображение приложения",
+            "Full screen and application display", 5),
+        BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0),
+        DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4);
 
         val title get() = tr(ruTitle, enTitle)
         val description get() = tr(ruDescription, enDescription)
@@ -121,6 +124,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 Section.CONNECTION -> connectionSettings(panel)
                 Section.PHONE -> phoneSettings(panel)
                 Section.VEHICLE -> vehicleSettings(panel)
+                Section.DISPLAY -> displaySettings(panel)
                 Section.BACKGROUND -> backgroundSettings(panel)
                 Section.DIAGNOSTICS -> diagnosticsSettings(panel)
             }
@@ -292,15 +296,6 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     }
 
     private fun connectionSettings(panel: CoorlayPanel) {
-        val display = panel.section(tr("Экран настроек", "Settings screen"))
-        setting(
-            panel,
-            display,
-            SETTINGS_FULL_SCREEN,
-            true,
-            tr("Настройки на весь экран", "Full-screen settings"),
-            tr("Скрыть нижнюю системную панель автомобиля", "Hide the vehicle bottom navigation bar"),
-        ) { enabled -> panel.setFullScreen(enabled) }
         // Firmware Wi-Fi diagnostics go to the journal; the form shows only the settings.
         if (BuildConfig.DEBUG) {
             journal.execute { ConnectionDiagnostics.wifi(activity.applicationContext).forEach { host.log(it, display = false) } }
@@ -327,6 +322,22 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             tr("Объявлять iPhone ток 1 А вместо 2,4 А. Действует со следующего подключения по USB.",
                 "Advertise 1 A to the iPhone instead of 2.4 A. Applies at the next USB connection."))
         else panel.note(usb, tr("Объявление тока USB отключено.", "USB current advertisement is disabled."))
+    }
+
+    private fun displaySettings(panel: CoorlayPanel) {
+        val display = panel.section(tr("Экран приложения", "Application screen"))
+        setting(
+            panel,
+            display,
+            SETTINGS_FULL_SCREEN,
+            true,
+            tr("Полный экран", "Full screen"),
+            tr("Скрыть нижнюю системную панель автомобиля во всех экранах приложения",
+                "Hide the vehicle bottom navigation bar across all app screens"),
+        ) { enabled ->
+            panel.setFullScreen(enabled)
+            host.refreshCarPlayResolution()
+        }
     }
 
     private fun diagnosticsSettings(panel: CoorlayPanel) {

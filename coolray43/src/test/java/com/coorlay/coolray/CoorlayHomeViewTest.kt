@@ -117,6 +117,7 @@ class CoorlayHomeViewTest {
             override fun recordUsbDiagnostics() {}
             override fun wallpaperChanged() {}
             override fun vehicleSettingsChanged() {}
+            override fun refreshCarPlayResolution() {}
         }
         val settings = SettingsScreens(activity, host, journal)
         try {

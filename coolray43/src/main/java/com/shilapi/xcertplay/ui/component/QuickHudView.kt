@@ -43,7 +43,6 @@ class QuickHudView(
     private val onExit: () -> Unit,
     private val onDismiss: () -> Unit,
     private val onBackToHome: () -> Unit = {},
-    private val onBackToCarPlay: () -> Unit = {},
 ) : FrameLayout(context) {
 
     private val disconnectButton: TextView
@@ -51,7 +50,6 @@ class QuickHudView(
     private val nightButton: TextView
     private val exitButton: TextView
     private val homeButton: TextView
-    private val carPlayButton: TextView
     private val channelStrip: HorizontalScrollView
     private val channelRow: LinearLayout
     private val channels = mutableListOf<TextView>()
@@ -106,13 +104,6 @@ class QuickHudView(
             onBackToHome()
         }
         bar.addView(homeButton, barParams(first = true))
-
-        carPlayButton = action(tr("В CarPlay", "Back to CarPlay")) {
-            scheduleAutoHide()
-            onBackToCarPlay()
-        }
-        carPlayButton.visibility = View.GONE
-        bar.addView(carPlayButton, barParams())
 
         disconnectButton = action(tr("Отключить", "Disconnect")) {
             scheduleAutoHide()
@@ -206,7 +197,6 @@ class QuickHudView(
 
     fun setConnected(isConnected: Boolean) {
         connected = isConnected
-        carPlayButton.visibility = if (connected) View.VISIBLE else View.GONE
     }
 
     override fun onDetachedFromWindow() {

@@ -45,7 +45,6 @@ class E01QuickBarTest {
         Locale.setDefault(Locale.ENGLISH)
         try {
             var home = 0
-            var carPlay = 0
             val bar = QuickHudView(
                 RuntimeEnvironment.getApplication(),
                 false,
@@ -56,14 +55,11 @@ class E01QuickBarTest {
                 {},
                 {},
                 onBackToHome = { home++ },
-                onBackToCarPlay = { carPlay++ },
             )
             bar.open()
             bar.setConnected(true)
             click(bar, "Back to home")
-            click(bar, "Back to CarPlay")
             assertEquals(1, home)
-            assertEquals(1, carPlay)
         } finally {
             Locale.setDefault(previous)
         }
