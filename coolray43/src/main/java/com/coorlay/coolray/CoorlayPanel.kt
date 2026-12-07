@@ -212,12 +212,14 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
         activity.window.apply {
             if (enabled) {
                 addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                 decorView.systemUiVisibility =
                     View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             } else {
                 clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
                 decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
             }
         }
