@@ -1186,7 +1186,9 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                     loadPairRecord = { AirPlayPersistence.loadLockdownRecord(this) },
                     savePairRecord = { AirPlayPersistence.saveLockdownRecord(this, it) },
                     clearPairRecord = { AirPlayPersistence.clearLockdownRecord(this) },
-                    wirelessBluetoothFactory = if (wireless && AnwBluetoothTransport.available(applicationContext)) {
+                    wirelessBluetoothFactory = if (wireless && E01GocSppTransport.available(applicationContext)) {
+                        { E01GocSppTransport.open(applicationContext) }
+                    } else if (wireless && AnwBluetoothTransport.available(applicationContext)) {
                         { AnwBluetoothTransport.open(applicationContext, sdkLog = detailedLogs) { log(it, display = false) } }
                     } else null)
                 newController = receiver

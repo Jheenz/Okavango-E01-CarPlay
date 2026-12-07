@@ -23,9 +23,10 @@ object OemBluetoothControl {
     internal const val MANAGER = "com.neusoft.geely.btphone.service.IBtPhoneManager"
     internal const val SETTINGS = "com.ecarx.xui.adaptapi.bt1.settings.IBtSettings"
     internal const val CALLBACK = "com.ecarx.xui.adaptapi.bt1.settings.IBtSettingsCallback"
-    private const val PACKAGE = "com.neusoft.geely.btphone"
-    private const val SERVICE = "$PACKAGE.service.BtManagerService"
-    private const val ACTION = "$PACKAGE.service.BtPhoneManagerService"
+    internal const val PACKAGE = "com.neusoft.geely.btphone.nf"
+    internal const val LEGACY_PACKAGE = "com.neusoft.geely.btphone"
+    private const val SERVICE_SUFFIX = ".service.BtManagerService"
+    private const val ACTION_SUFFIX = ".service.BtPhoneManagerService"
     private const val DEADLINE_MS = 12_000L
     /** IBtSettings.getState (transaction 19) values of the ECARX/Neusoft Bluetooth service. */
     const val STATE_OFF = 300
@@ -51,12 +52,21 @@ object OemBluetoothControl {
             (error?.let { "; $it" } ?: "") + "; Android RFCOMM not confirmed by this"
     }
 
-    fun isAvailable(context: Context): Boolean = try {
-        val info = context.packageManager.getServiceInfo(ComponentName(PACKAGE, SERVICE), 0)
-        info.enabled && info.applicationInfo.enabled && info.exported &&
-            (info.permission == null || context.packageManager.checkPermission(
-                info.permission, context.packageName) == PackageManager.PERMISSION_GRANTED)
-    } catch (_: Exception) { false }
+    private fun candidates() = listOf(PACKAGE, LEGACY_PACKAGE)
+
+    internal fun resolve(context: Context): String? = candidates().firstOrNull { packageName ->
+        val service = "$packageName$SERVICE_SUFFIX"
+        try {
+            val info = context.packageManager.getServiceInfo(ComponentName(packageName, service), 0)
+            info.enabled && info.applicationInfo.enabled && info.exported &&
+                (info.permission == null || context.packageManager.checkPermission(
+                    info.permission, context.packageName) == PackageManager.PERMISSION_GRANTED)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isAvailable(context: Context): Boolean = resolve(context) != null
 
     /**
      * Call on a background worker. Binding/callback delivery/unbinding use the main Looper. [enable] false turns the
@@ -94,7 +104,11 @@ object OemBluetoothControl {
             handler.post {
                 if (!call.closed.get()) {
                     try {
-                        bound = app.bindService(Intent(ACTION).setComponent(ComponentName(PACKAGE, SERVICE)),
+                        val packageName = resolve(app)
+                            ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
+                        val service = "$packageName$SERVICE_SUFFIX"
+                        val action = "$packageName$ACTION_SUFFIX"
+                        bound = app.bindService(Intent(action).setComponent(ComponentName(packageName, service)),
                             connection, Context.BIND_AUTO_CREATE)
                         report("OEM BT bind accepted=$bound")
                         if (!bound) {

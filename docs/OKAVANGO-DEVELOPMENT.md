@@ -777,6 +777,39 @@ up headers or an IPC specification for this E01 daemon build.
 | SDP and UUID selection | The gated socket's outbound connection code accepts the remote address and calls `0x46d34`, which queues an SPP connect request. The traced path supplies no caller-selected UUID. Native SPP search paths pass the Serial Port service class `0x1101`, for example at `0x47d24` and `0x47e7c`. A separate native connection-manager handler near `0x69e1c` supports UUID128 RFCOMM service search. The traced factory entry points do not dispatch the iPhone's iAP2 UUID to that handler. |
 | Data and callbacks | The gated socket thread reads client data and calls the native SPP transmit routine at `0x46c90`. The profile dispatcher at `0x46fec` contains activation confirmation, connection indication, data indication and confirmation, and disconnect indication paths. Their presence establishes an internal profile implementation. The stock startup and IPC gates prevent use of that profile from an app. |
 
+#### VF12LQJ serial SPP implementation plan
+
+The stock `libserial_goc.so` exports `open`, `close` and `newdata` JNI methods.
+The factory `GocsdkService` owns `/dev/goc_serial` and already provides a single
+serial thread that reads a 2048-byte buffer and dispatches serial indications.
+No exported Binder service for `GocsdkService` was collected. An application
+must not open `/dev/goc_serial` separately or assume private Java objects can
+cross package boundaries.
+
+The existing Goodocom command implementation confirms ordinary address-based
+`AT#SP`, `AT#SG` and `AT#SH` senders, plus `SPC`, `SPD` and `SPS` indications.
+The public Java SPP AIDL implementation is separately stubbed and cannot initiate
+iAP2. The useful implementation boundary is therefore:
+
+1. A process-local, hash-pinned bridge into the factory GocsdkService.
+2. One UUID128 connection request issued by the stock native SPP/RFC stack.
+3. The existing Coorlay serial byte-stream adapter for `BlockingDuplexByteStream`.
+4. SV/SPC, SI/SPD and SS/SPS lifecycle parsing.
+
+The Coorlay branch contains `E01GocSerialTransport` as a disabled serial-backed
+adapter. It supports address and instance-index framing, bounded retries,
+receive queuing, cancellation and close/disconnect events. It does not open
+`goc_serial`, does not execute native commands and remains excluded from
+wireless transport selection until an authorized gateway and UUID128 entrypoint
+exist.
+
+The native change, if authorized, should patch only the VF12LQJ stock request
+builder that currently passes service class `0x1101` at `0x47d24`. It must reuse
+the stock UUID128 search handler near `0x69e1c`, generic RFC search primitive
+near `0x69ad0`, allocator and connection queue. It must not copy the Binrui
+offsets or patched bytes. The exact request layout and Thumb-2 calling
+conventions require a VF12LQJ-specific disassembly pass or vendor headers.
+
 The current `WirelessBluetoothTransport` contract opens a duplex RFCOMM
 stream for a specific peer and UUID. On this firmware, there is no reachable
 Goodocom endpoint with that contract. The address-only internal socket path
