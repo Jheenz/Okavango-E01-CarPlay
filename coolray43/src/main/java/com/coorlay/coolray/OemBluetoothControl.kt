@@ -68,6 +68,66 @@ object OemBluetoothControl {
 
     fun isAvailable(context: Context): Boolean = resolve(context) != null
 
+    /** Read-only factory state probe. This method never sends P0/P1 or changes radio state. */
+    fun readSnapshot(context: Context, timeoutMillis: Long = 3000): Result {
+        check(Looper.myLooper() != Looper.getMainLooper()) {
+            "OEM Bluetooth snapshot requires a worker"
+        }
+        val app = context.applicationContext ?: context
+        val handler = Handler(Looper.getMainLooper())
+        val connected = CountDownLatch(1)
+        val binder = AtomicReference<IBinder?>()
+        val failure = AtomicReference<Throwable?>()
+        var bound = false
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                binder.set(service)
+                connected.countDown()
+            }
+            override fun onServiceDisconnected(name: ComponentName) {
+                failure.set(IllegalStateException("Factory Bluetooth manager disconnected"))
+                connected.countDown()
+            }
+        }
+        handler.post {
+            try {
+                val packageName = resolve(app)
+                    ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
+                val service = "$packageName$SERVICE_SUFFIX"
+                val action = "$packageName$ACTION_SUFFIX"
+                bound = app.bindService(
+                    Intent(action).setComponent(ComponentName(packageName, service)),
+                    connection,
+                    Context.BIND_AUTO_CREATE,
+                )
+                if (!bound) {
+                    failure.set(IllegalStateException("bind rejected"))
+                    connected.countDown()
+                }
+            } catch (error: Throwable) {
+                failure.set(error)
+                connected.countDown()
+            }
+        }
+        try {
+            if (!connected.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
+                return Result(error = "OEM Bluetooth snapshot timed out")
+            }
+            failure.get()?.let { return Result(error = it.javaClass.simpleName + ": " + it.message) }
+            val manager = binder.get() ?: return Result(error = "Factory Bluetooth manager unavailable")
+            val settings = transact(manager, MANAGER, 8) { it.readStrongBinder() }
+                ?: return Result(error = "No settings Binder")
+            val ready = transact(settings, SETTINGS, 1) { it.readInt() != 0 }
+            val enabled = transact(settings, SETTINGS, 18) { it.readInt() != 0 }
+            val state = transact(settings, SETTINGS, 19) { it.readInt() }
+            return Result(ready = ready, enabled = enabled, state = state)
+        } finally {
+            if (bound) handler.post {
+                try { app.unbindService(connection) } catch (_: Throwable) {}
+            }
+        }
+    }
+
     /**
      * Call on a background worker. Binding/callback delivery/unbinding use the main Looper. [enable] false turns the
      * head unit's Bluetooth off (IBtSettings.setBtEnable(false)); the firmware refuses that during a call.

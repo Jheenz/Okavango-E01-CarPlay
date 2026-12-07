@@ -1575,6 +1575,11 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         destroyed = true
         handler.removeCallbacks(autoTick)
         stopSession(); diagnosticBluetoothProbe.cancel()
+        Thread({
+            OemBluetoothTakeover.restore(applicationContext) { line ->
+                log(line, display = false)
+            }
+        }, "coorlay-bt-takeover-restore").apply { isDaemon = true }.start()
         hardKeys?.close(); hardKeys = null
         try { unregisterReceiver(bluetoothEvents) } catch (_: Exception) { }
         screens.close()

@@ -19,6 +19,27 @@ import org.robolectric.annotation.ConscryptMode
 @Config(sdk = [29], manifest = Config.NONE)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class OemBluetoothControlTest {
+    @Test fun takeoverSnapshotAndResultShapesStayObservable() {
+        val snapshot = OemBluetoothTakeover.Snapshot(
+            factoryState = 302,
+            factoryEnabled = true,
+            factoryReady = true,
+            androidState = 10,
+            androidAddress = null,
+            bluetoothProcesses = listOf("com.android.bluetooth:pid=123"),
+        )
+        val result = OemBluetoothTakeover.Result(
+            success = false,
+            snapshotBefore = snapshot,
+            snapshotAfter = snapshot,
+            factoryRestored = true,
+            detail = "test timeout",
+        )
+        assertFalse(result.success)
+        assertTrue(result.factoryRestored)
+        assertEquals(302, result.snapshotBefore.factoryState)
+        assertEquals("test timeout", result.detail)
+    }
     @Test fun initializesSettingsBeforeOneEnableAndConfirmsActualOn() {
         val settings = RadioSettings(readyAfter = 2)
         val result = OemBluetoothControl.requestForTest(Manager(settings), timeoutMs = 2000)

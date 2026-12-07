@@ -320,6 +320,49 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 host.log("GOC/serial probe complete; native activation remains disabled", display = true)
             }
         }
+        val takeover = panel.section(tr("Переход на Android Bluetooth", "Android Bluetooth takeover"))
+        panel.note(takeover, tr(
+            "Временный заводской/Android Bluetooth-тест. P0/P1 и Android enable выполняются только после подтверждения.",
+            "Temporary factory/Android Bluetooth test. P0/P1 and Android enable run only after confirmation.",
+        ))
+        panel.action(tr("Проверить Android Bluetooth takeover", "Test Android Bluetooth takeover"), danger = true) {
+            val confirm = CoorlayPanel(activity, tr("Подтвердить takeover", "Confirm takeover"),
+                tr("На время теста штатный Bluetooth временно выключится. При сбое приложение попытается восстановить штатное состояние.",
+                    "Factory Bluetooth will be temporarily disabled. On failure, the app will try to restore the factory state."))
+            confirm.backTo { open(Section.DIAGNOSTICS) }
+            confirm.action(tr("Запустить тест", "Run test"), danger = true) {
+                val executor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, "coorlay-bt-takeover").apply { isDaemon = true }
+                }
+                executor.execute {
+                    val result = OemBluetoothTakeover.execute(activity.applicationContext) { line ->
+                        host.log("BT TAKEOVER $line", display = false)
+                    }
+                    host.log(
+                        "BT TAKEOVER result=${if (result.success) "SUCCESS" else "FAILED"} detail=${result.detail} factoryRestored=${result.factoryRestored}",
+                        display = true,
+                    )
+                    executor.shutdown()
+                }
+            }
+            confirm.action(tr("Отмена", "Cancel"), primary = false) { }
+            confirm.show()
+        }
+        panel.action(tr("Восстановить штатный Bluetooth", "Restore factory Bluetooth"), primary = false) {
+            val executor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "coorlay-bt-restore").apply { isDaemon = true }
+            }
+            executor.execute {
+                val restored = OemBluetoothTakeover.restore(activity.applicationContext) { line ->
+                    host.log("BT TAKEOVER $line", display = false)
+                }
+                host.log("BT TAKEOVER manual restore result=$restored", display = true)
+                executor.shutdown()
+            }
+        }
+        panel.action(tr("Экспортировать результаты Bluetooth", "Export Bluetooth test results"), primary = false) {
+            chooseLogDirectory()
+        }
         val details = panel.section(tr("Подробности", "Details"))
         setting(panel, details, DETAILED_LOGS, BuildConfig.DETAILED_LOGS_DEFAULT, tr("Подробный журнал", "Detailed journal"),
             tr("Пакеты, FPS, счётчики Wi-Fi и журнал штатного Bluetooth. Включайте только для поиска сбоя; действует со следующего подключения",
