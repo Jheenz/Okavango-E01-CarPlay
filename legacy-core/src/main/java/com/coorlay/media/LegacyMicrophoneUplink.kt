@@ -59,9 +59,8 @@ internal class MicrophoneUplink(
             return false
         }
         val opusStream = config.codec == AudioCodecKind.OPUS
-        val preferredSource = if (usePhoneMic) MediaRecorder.AudioSource.VOICE_RECOGNITION else when (config.audioType) {
-            "telephony" -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
-            "speechrecognition" -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        val preferredSource = when (config.audioType) {
+            "telephony", "speechrecognition" -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
             else -> MediaRecorder.AudioSource.MIC
         }
         // The Coolray primary input (AUDIO_DEVICE_IN_BUILTIN_MIC) accepts only 8/16 kHz, while the
@@ -201,6 +200,9 @@ internal class MicrophoneUplink(
                     while (sampleIndex + 1 < available) {
                         val sample = ((samples[sampleIndex].toInt() and 0xff) or
                             (samples[sampleIndex + 1].toInt() shl 8)).toShort().toInt()
+                        peakLevel = maxOf(peakLevel, kotlin.math.abs(sample))
+                        firstLevel += if (packetCount == 0) kotlin.math.abs(sample) else 0
+                        measuredSamples++
                         val gained = (sample * micGain).toInt().coerceIn(-32768, 32767)
                         samples[sampleIndex] = (gained and 0xff).toByte()
                         samples[sampleIndex + 1] = ((gained ushr 8) and 0xff).toByte()
@@ -249,6 +251,10 @@ internal class MicrophoneUplink(
     private var encodeFrames = 0
     private var encodeMaxNs = 0L
     private var encodeTotalNs = 0L
+    private var firstLevel = 0
+    private var peakLevel = 0
+    private var measuredSamples = 0
+    private var packetCount = 0
 
     /** Logs the software encoder's cost every 5 s: it runs on the capture thread of a slow CPU. */
     private fun noteEncode(ns: Long) {
@@ -271,6 +277,7 @@ internal class MicrophoneUplink(
         bodyLength: Int,
         samples: Int,
     ) {
+        packetCount++
         val size = sealer.seal(counters, body, bodyLength, samples)
         val packet = sealer.packet
         try {

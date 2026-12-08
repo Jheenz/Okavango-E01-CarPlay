@@ -245,14 +245,7 @@ class AirPlaySession(
 
     fun invokeSiri() {
         sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 2)))
-        Thread({
-            try {
-                Thread.sleep(80)
-                sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 3)))
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }, "coorlay-siri-release").apply { isDaemon = true; start() }
+        sendCommand(linkedMapOf("type" to "requestSiri", "params" to linkedMapOf("siriAction" to 3)))
     }
 
     fun sendIapMessage(data: ByteArray, timeoutMillis: Long = 0L): Boolean {
