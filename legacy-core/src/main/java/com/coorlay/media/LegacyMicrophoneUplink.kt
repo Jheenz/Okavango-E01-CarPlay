@@ -49,13 +49,6 @@ internal class MicrophoneUplink(
 
     fun start(): Boolean {
         if (!running.compareAndSet(false, true)) return true
-        if (usePhoneMic) {
-            status = "iPhone microphone selected; head-unit microphone uplink disabled"
-            running.set(false)
-            onStats(status)
-            return false
-        }
-
         val channelMask = if (config.channels >= 2) {
             AndroidAudioFormat.CHANNEL_IN_STEREO
         } else {
@@ -66,7 +59,7 @@ internal class MicrophoneUplink(
             return false
         }
         val opusStream = config.codec == AudioCodecKind.OPUS
-        val preferredSource = when (config.audioType) {
+        val preferredSource = if (usePhoneMic) MediaRecorder.AudioSource.VOICE_RECOGNITION else when (config.audioType) {
             "telephony" -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
             "speechrecognition" -> MediaRecorder.AudioSource.VOICE_RECOGNITION
             else -> MediaRecorder.AudioSource.MIC
@@ -74,7 +67,12 @@ internal class MicrophoneUplink(
         // The Coolray primary input (AUDIO_DEVICE_IN_BUILTIN_MIC) accepts only 8/16 kHz, while the
         // phone negotiates 48 kHz voice; capture at a rate the HAL opens and resample up.
         val rates = listOf(config.sampleRate, 16_000, 8_000).distinct()
-        val sources = listOf(preferredSource, MediaRecorder.AudioSource.MIC).distinct()
+        val sources = listOf(
+            preferredSource,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.MIC,
+        ).distinct()
         var nextRecorder: AudioRecord? = null
         var captureRate = 0
         var captureSource = 0
@@ -283,7 +281,7 @@ internal class MicrophoneUplink(
                     TAG,
                     "microphone first packet bytes=$size body=$bodyLength " +
                         "head=${packet.copyOf(minOf(size, 16)).toHexString()} " +
-                        "port=${config.port}",
+                        "port=${config.port} gain=$micGain type=${config.audioType}",
                 )
             }
         } catch (error: Exception) {

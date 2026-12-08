@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CarPlayResolutionTest {
+    @Test fun displayZoomPreservesNegotiatedPixelResolution() {
+        val viewport = CarPlayResolution.Size(1920, 640)
+        assertEquals(viewport, CarPlayResolution.select(viewport.width, viewport.height, zoom = "small").video)
+        assertEquals(viewport, CarPlayResolution.select(viewport.width, viewport.height, zoom = "medium").video)
+        assertEquals(viewport, CarPlayResolution.select(viewport.width, viewport.height, zoom = "large").video)
+    }
     @Test fun okavangoFactoryScreenRetains1920By720Aspect() {
         assertEquals(CarPlayResolution.Size(1920, 720), CarPlayResolution.FACTORY)
         assertEquals(CarPlayResolution.Size(1920, 720), CarPlayResolution.select(1920, 720).video)

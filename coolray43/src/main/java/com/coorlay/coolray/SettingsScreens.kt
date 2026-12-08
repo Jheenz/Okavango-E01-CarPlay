@@ -376,12 +376,13 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             host.log(tr("Масштаб интерфейса: $label", "Interface zoom: $label"), display = false)
             zoomRows.forEach { (value, row) -> panel.chosen(row, value == key) }
             host.refreshCarPlayResolution()
+            if (host.carPlayActive) host.reconnectCarPlay()
         }
-        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Компактный интерфейс на весь экран", "Smaller UI across the full screen"),
+        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Крупные элементы интерфейса", "Larger CarPlay UI elements"),
             selected == "small") { choose("small", tr("малый", "small")) }
-        zoomRows["medium"] = panel.choice(zoom, tr("Средний", "Medium"), tr("Стандартный размер", "Standard size"),
+        zoomRows["medium"] = panel.choice(zoom, tr("Средний", "Medium"), tr("Текущий размер интерфейса", "Current CarPlay UI size"),
             selected == "medium") { choose("medium", tr("средний", "medium")) }
-        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Крупный интерфейс на весь экран", "Larger UI across the full screen"),
+        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Мелкие элементы, больше содержимого", "Smaller UI, more content"),
             selected == "large") { choose("large", tr("крупный", "large")) }
     }
 
@@ -397,10 +398,6 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             "audioCallVolume", 100, 0, 150) {}
 
         val microphone = panel.section(tr("Микрофон", "Microphone"))
-        setting(panel, microphone, "usePhoneMicrophone", false,
-            tr("Использовать микрофон iPhone", "Use iPhone microphone"),
-            tr("Для звонков и Siri использовать встроенный микрофон iPhone вместо микрофона магнитолы",
-                "Use the iPhone's built-in microphone for calls and Siri instead of the head-unit microphone"))
         panel.range(microphone, tr("Усиление микрофона", "Microphone gain"),
             tr("Увеличьте для тихих звонков и Siri", "Increase for quiet calls and Siri"),
             "audioMicGain", 100, 50, 250) { gain ->
