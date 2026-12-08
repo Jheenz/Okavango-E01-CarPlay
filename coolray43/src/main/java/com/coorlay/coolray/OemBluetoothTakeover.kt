@@ -44,6 +44,7 @@ object OemBluetoothTakeover {
         }
         val app = context.applicationContext ?: context
         val before = capture(app)
+        android.util.Log.i("coorlay-bt", "TAKEOVER baseline factory=${before.factoryState}/${before.factoryEnabled} android=${before.androidState}")
         val prefs = app.getSharedPreferences("coorlay-bt-takeover", Context.MODE_PRIVATE)
         var restoreNeeded = false
         try {

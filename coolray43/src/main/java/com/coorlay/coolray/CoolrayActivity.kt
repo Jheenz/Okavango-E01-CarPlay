@@ -245,6 +245,11 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         e01BtAudio.restore()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applySettingsFullScreen()
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1001)
+        }
         val root = FrameLayout(this)
         content = root
         root.setBackgroundColor(Color.BLACK)
@@ -357,6 +362,11 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         val active = controller
         val phase = active?.callPhase()
         val carPlayCall = active != null && videoActive && phase != null && oemCallState == 0
+        if (active != null && videoActive) {
+            handler.post { if (!destroyed) bringToFront() }
+            for (delay in listOf(40L, 100L, 700L, 1200L, 2000L))
+                handler.postDelayed({ if (!destroyed && controller === active) bringToFront() }, delay)
+        }
         // The stock phone opens its screen on the release 60-100 ms before coorlay sees it (KC2Log, 2026-10-21), so
         // the return to coorlay is armed on the press; a long press is the firmware's and disarms it. The stock
         // screen showed for 0.6-0.8 s while only the checks below brought coorlay back (1.0.3-4-debug on the unit).
@@ -419,8 +429,29 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         windowManager.defaultDisplay.getRealSize(fallback)
         val width = content.width.takeIf { it > 0 } ?: fallback.x
         val height = content.height.takeIf { it > 0 } ?: fallback.y
+        val viewportHeight = if (prefs.getBoolean(SettingsScreens.SETTINGS_FULL_SCREEN, true)) 720 else 640
         val zoom = prefs.getString("carPlayZoom", "medium") ?: "medium"
-        return CarPlayResolution.select(width, height, automatic = true, reduced = false, zoom = zoom)
+        return CarPlayResolution.select(width, if (viewportHeight == 640) 640 else height,
+            automatic = true, reduced = false, zoom = zoom)
+    }
+    private fun displayConfigForZoom(size: CarPlayResolution.Size, fps: Int): AirPlayDisplayConfig {
+        val zoom = prefs.getString("carPlayZoom", "medium") ?: "medium"
+        val scale = when (zoom) {
+            "small" -> 0.70f
+            "large" -> 1.40f
+            else -> 1f
+        }
+        val widthPhysical = (AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM * scale)
+            .toInt().coerceAtLeast(1)
+        val heightPhysical = (widthPhysical * size.height.toDouble() / size.width)
+            .toInt().coerceAtLeast(1)
+        return AirPlayDisplayConfig(
+            size.width,
+            size.height,
+            fps = fps,
+            widthPhysicalMm = widthPhysical,
+            heightPhysicalMm = heightPhysical,
+        )
     }
     private fun updateVideoBounds(width: Int = content.width, height: Int = content.height) {
         if (width <= 0 || height <= 0) return
@@ -910,6 +941,17 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     override fun onPause() {
         resumed = false
         if (pendingVpn) vpnWindowDeparted = true
+        val activeCall = controller?.callPhase() != null || oemCallState != 0
+        if (videoActive && activeCall) {
+            val active = controller
+            for (delay in listOf(30L, 100L, 350L, 800L))
+                handler.postDelayed({
+                    if (!destroyed && active != null && controller === active && !resumed) {
+                        log("CALL/SIRI: covered by another screen, coorlay returns", display = false)
+                        bringToFront()
+                    }
+                }, delay)
+        }
         if (SystemClock.uptimeMillis() < callKeyReturnUntil) {
             callKeyReturnUntil = 0L
             val active = controller
@@ -921,6 +963,14 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             }, CALL_KEY_PAUSE_RETURN_MS)
         }
         super.onPause()
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1001) {
+            val granted = grantResults.firstOrNull() ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            log("MICROPHONE permission granted=$granted", display = !granted)
+        }
     }
     override fun onResume() {
         super.onResume()
@@ -1088,7 +1138,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 val appName = getString(R.string.app_name)
                 val airplay = AirPlayConfig(appName, CoorlayBootstrap.deviceId(identity),
                     if (wireless) wirelessBluetoothAddress ?: NO_BLUETOOTH_ADDRESS else mac ?: NO_BLUETOOTH_ADDRESS, "220.68",
-                    AirPlayDisplayConfig(size.width, size.height, fps = 30), hevc = false, microphone = microphone,
+                    displayConfigForZoom(size, fps = 30), hevc = false, microphone = microphone,
                     manufacturer = appName, model = "Coolray Neusoft", oemLabel = "GEELY",
                     // CarPlay's "back to the car" icon; without it iOS shows a blank tile with no label.
                     icons = listOf(AirPlayIcon(256, 256, carPlayReturnIcon())),

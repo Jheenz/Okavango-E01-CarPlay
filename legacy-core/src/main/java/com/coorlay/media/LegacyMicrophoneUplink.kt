@@ -49,13 +49,6 @@ internal class MicrophoneUplink(
 
     fun start(): Boolean {
         if (!running.compareAndSet(false, true)) return true
-        if (usePhoneMic) {
-            status = "iPhone microphone selected; head-unit microphone uplink disabled"
-            running.set(false)
-            onStats(status)
-            return false
-        }
-
         val channelMask = if (config.channels >= 2) {
             AndroidAudioFormat.CHANNEL_IN_STEREO
         } else {
@@ -67,14 +60,18 @@ internal class MicrophoneUplink(
         }
         val opusStream = config.codec == AudioCodecKind.OPUS
         val preferredSource = when (config.audioType) {
-            "telephony" -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
-            "speechrecognition" -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+            "telephony", "speechrecognition" -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
             else -> MediaRecorder.AudioSource.MIC
         }
         // The Coolray primary input (AUDIO_DEVICE_IN_BUILTIN_MIC) accepts only 8/16 kHz, while the
         // phone negotiates 48 kHz voice; capture at a rate the HAL opens and resample up.
         val rates = listOf(config.sampleRate, 16_000, 8_000).distinct()
-        val sources = listOf(preferredSource, MediaRecorder.AudioSource.MIC).distinct()
+        val sources = listOf(
+            preferredSource,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.MIC,
+        ).distinct()
         var nextRecorder: AudioRecord? = null
         var captureRate = 0
         var captureSource = 0
@@ -203,6 +200,9 @@ internal class MicrophoneUplink(
                     while (sampleIndex + 1 < available) {
                         val sample = ((samples[sampleIndex].toInt() and 0xff) or
                             (samples[sampleIndex + 1].toInt() shl 8)).toShort().toInt()
+                        peakLevel = maxOf(peakLevel, kotlin.math.abs(sample))
+                        firstLevel += if (packetCount == 0) kotlin.math.abs(sample) else 0
+                        measuredSamples++
                         val gained = (sample * micGain).toInt().coerceIn(-32768, 32767)
                         samples[sampleIndex] = (gained and 0xff).toByte()
                         samples[sampleIndex + 1] = ((gained ushr 8) and 0xff).toByte()
@@ -251,6 +251,10 @@ internal class MicrophoneUplink(
     private var encodeFrames = 0
     private var encodeMaxNs = 0L
     private var encodeTotalNs = 0L
+    private var firstLevel = 0
+    private var peakLevel = 0
+    private var measuredSamples = 0
+    private var packetCount = 0
 
     /** Logs the software encoder's cost every 5 s: it runs on the capture thread of a slow CPU. */
     private fun noteEncode(ns: Long) {
@@ -273,6 +277,7 @@ internal class MicrophoneUplink(
         bodyLength: Int,
         samples: Int,
     ) {
+        packetCount++
         val size = sealer.seal(counters, body, bodyLength, samples)
         val packet = sealer.packet
         try {
@@ -283,7 +288,7 @@ internal class MicrophoneUplink(
                     TAG,
                     "microphone first packet bytes=$size body=$bodyLength " +
                         "head=${packet.copyOf(minOf(size, 16)).toHexString()} " +
-                        "port=${config.port}",
+                        "port=${config.port} gain=$micGain type=${config.audioType}",
                 )
             }
         } catch (error: Exception) {

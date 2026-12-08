@@ -83,10 +83,8 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     override fun onMicrophoneStarted(id: AudioStreamId, config: MicrophoneConfig) {
         val gainPercent = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
             .getInt("audioMicGain", 100).coerceIn(50, 250)
-        val usePhoneMic = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
-            .getBoolean("usePhoneMicrophone", false)
         val mic = MicrophoneUplink(config, onStats = report, micGain = gainPercent / 100f,
-            usePhoneMic = usePhoneMic)
+            usePhoneMic = false)
         microphones.put(id, mic)?.close()
         if (mic.start()) report("Microphone: ${mic.status}")
         else { microphones.remove(id)?.close(); report("Microphone unavailable: ${mic.status}") }

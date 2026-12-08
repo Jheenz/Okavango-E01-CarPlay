@@ -25,6 +25,11 @@ object OemBluetoothControl {
     internal const val CALLBACK = "com.ecarx.xui.adaptapi.bt1.settings.IBtSettingsCallback"
     internal const val PACKAGE = "com.neusoft.geely.btphone.nf"
     internal const val LEGACY_PACKAGE = "com.neusoft.geely.btphone"
+    internal const val NFORETEK_PACKAGE = "com.nforetek.bt"
+    internal const val NFORETEK_SERVICE = "$NFORETEK_PACKAGE.service.NfServiceBluetooth"
+    internal const val NF_COMMAND_DESCRIPTOR = "com.nforetek.bt.aidl.INfCommandBluetooth"
+    private const val NF_IS_ENABLED = 16
+    private const val NF_SET_ENABLE = 5
     private const val SERVICE_SUFFIX = ".service.BtManagerService"
     private const val ACTION_SUFFIX = ".service.BtPhoneManagerService"
     private const val DEADLINE_MS = 12_000L
@@ -68,11 +73,22 @@ object OemBluetoothControl {
 
     fun isAvailable(context: Context): Boolean = resolve(context) != null
 
+    private fun resolveNforetek(context: Context): Boolean = try {
+        val info = context.packageManager.getServiceInfo(
+            ComponentName(NFORETEK_PACKAGE, NFORETEK_SERVICE),
+            0,
+        )
+        info.enabled && info.applicationInfo.enabled
+    } catch (_: Throwable) {
+        false
+    }
+
     /** Read-only factory state probe. This method never sends P0/P1 or changes radio state. */
     fun readSnapshot(context: Context, timeoutMillis: Long = 3000): Result {
         check(Looper.myLooper() != Looper.getMainLooper()) {
             "OEM Bluetooth snapshot requires a worker"
         }
+        android.util.Log.i("coorlay-bt", "snapshot start")
         val app = context.applicationContext ?: context
         val handler = Handler(Looper.getMainLooper())
         val connected = CountDownLatch(1)
@@ -91,14 +107,17 @@ object OemBluetoothControl {
         }
         handler.post {
             try {
-                val packageName = resolve(app)
-                    ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
-                val service = "$packageName$SERVICE_SUFFIX"
+                val nforetekAvailable = resolveNforetek(app)
+                android.util.Log.i("coorlay-bt", "Nforetek available=$nforetekAvailable")
+                val packageName = if (nforetekAvailable) NFORETEK_PACKAGE else resolve(app)
+                    ?: throw IllegalStateException("Factory Bluetooth service unavailable")
+                val service = if (nforetekAvailable) NFORETEK_SERVICE else "$packageName$SERVICE_SUFFIX"
                 bound = app.bindService(
                     Intent().setComponent(ComponentName(packageName, service)),
                     connection,
                     Context.BIND_AUTO_CREATE,
                 )
+                android.util.Log.i("coorlay-bt", "bind component=$packageName/$service accepted=$bound")
                 if (!bound) {
                     failure.set(IllegalStateException("bind rejected"))
                     connected.countDown()
@@ -114,6 +133,17 @@ object OemBluetoothControl {
             }
             failure.get()?.let { return Result(error = it.javaClass.simpleName + ": " + it.message) }
             val manager = binder.get() ?: return Result(error = "Factory Bluetooth manager unavailable")
+            if (resolveNforetek(app)) {
+                val descriptor = try { manager.interfaceDescriptor } catch (error: Throwable) {
+                    android.util.Log.e("coorlay-bt", "manager descriptor error", error)
+                    ""
+                }
+                android.util.Log.i("coorlay-bt", "manager descriptor=$descriptor")
+                val enabled = transact(manager, NF_COMMAND_DESCRIPTOR, NF_IS_ENABLED) { it.readInt() != 0 }
+                android.util.Log.i("coorlay-bt", "Nf isBtEnabled=$enabled")
+                val state = if (enabled) STATE_ON else STATE_OFF
+                return Result(ready = true, enabled = enabled, state = state)
+            }
             val settings = transact(manager, MANAGER, 8) { it.readStrongBinder() }
                 ?: return Result(error = "No settings Binder")
             val ready = transact(settings, SETTINGS, 1) { it.readInt() != 0 }
@@ -163,9 +193,10 @@ object OemBluetoothControl {
             handler.post {
                 if (!call.closed.get()) {
                     try {
-                        val packageName = resolve(app)
-                            ?: throw IllegalStateException("Neusoft Bluetooth BtManagerService unavailable")
-                        val service = "$packageName$SERVICE_SUFFIX"
+                        val nforetekAvailable = resolveNforetek(app)
+                        val packageName = if (nforetekAvailable) NFORETEK_PACKAGE else resolve(app)
+                            ?: throw IllegalStateException("Factory Bluetooth service unavailable")
+                        val service = if (nforetekAvailable) NFORETEK_SERVICE else "$packageName$SERVICE_SUFFIX"
                         bound = app.bindService(Intent().setComponent(ComponentName(packageName, service)),
                             connection, Context.BIND_AUTO_CREATE)
                         report("OEM BT bind accepted=$bound")
@@ -246,7 +277,46 @@ object OemBluetoothControl {
         return call.result.get().copy(error = message).also { call.result.set(it) }
     }
 
+    private fun runNforetekManager(manager: IBinder, call: Call, report: (String) -> Unit, enable: Boolean) {
+        try {
+            call.stage.set("Nf descriptor")
+            check(manager.interfaceDescriptor == NF_COMMAND_DESCRIPTOR) { "Unexpected Nforetek Bluetooth descriptor" }
+            android.util.Log.i("coorlay-bt", "Nf descriptor confirmed; enable=$enable")
+            var previous: Result? = null
+            while (true) {
+                call.check()
+                val enabled = transact(manager, NF_COMMAND_DESCRIPTOR, NF_IS_ENABLED) { it.readInt() != 0 }
+                val state = if (enabled) STATE_ON else STATE_OFF
+                val current = call.result.get().copy(ready = true, enabled = enabled, state = state)
+                call.result.set(current)
+                if (current != previous) { report(current.describe()); previous = current }
+                if (enable && enabled && state == STATE_ON) return
+                if (!enable && (!enabled || state == STATE_OFF)) return
+                call.stage.set(if (enable) "Nf enable" else "Nf disable")
+                val accepted = transact(manager, NF_COMMAND_DESCRIPTOR, NF_SET_ENABLE,
+                    { it.writeInt(if (enable) 1 else 0) }) { it.readInt() != 0 }
+                android.util.Log.i("coorlay-bt", "Nf setBtEnable enable=$enable accepted=$accepted")
+                call.result.set(call.result.get().copy(enableAccepted = accepted))
+                report("OEM BT Nf ${if (enable) "enable" else "disable"} accepted=$accepted")
+                if (!accepted) {
+                    call.result.set(call.result.get().copy(error =
+                        tr("Nforetek отклонил управление Bluetooth", "Nforetek refused Bluetooth control")))
+                    return
+                }
+                call.stage.set(if (enable) "wait for Nf ON" else "wait for Nf OFF")
+                Thread.sleep(200)
+            }
+        } finally {
+            call.stage.set("Nf complete")
+        }
+    }
+
     private fun runManager(manager: IBinder, call: Call, report: (String) -> Unit, enable: Boolean = true) {
+        val descriptor = try { manager.interfaceDescriptor } catch (_: Throwable) { "" }
+        if (descriptor == NF_COMMAND_DESCRIPTOR) {
+            runNforetekManager(manager, call, report, enable)
+            return
+        }
         var settings: IBinder? = null
         var registrationAttempted = false
         val callback = SettingsCallback(call.closed, report)

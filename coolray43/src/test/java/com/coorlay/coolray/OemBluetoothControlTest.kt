@@ -19,6 +19,22 @@ import org.robolectric.annotation.ConscryptMode
 @Config(sdk = [29], manifest = Config.NONE)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class OemBluetoothControlTest {
+    @Test fun nforetekInterfaceUsesRead16AndWrite5() {
+        val nforetek = NforetekBluetooth(initiallyOn = true)
+        val result = OemBluetoothControl.requestForTest(nforetek, timeoutMs = 2000)
+        assertNull(result.error)
+        assertEquals(true, result.enabled)
+        assertEquals(302, result.state)
+        assertEquals(0, nforetek.writes.get())
+    }
+    @Test fun nforetekTurnOffUsesTransaction5AndConfirms300() {
+        val nforetek = NforetekBluetooth(initiallyOn = true)
+        val result = OemBluetoothControl.requestForTest(nforetek, timeoutMs = 2000, enable = false)
+        assertNull(result.error)
+        assertEquals(false, result.enabled)
+        assertEquals(300, result.state)
+        assertEquals(1, nforetek.writes.get())
+    }
     @Test fun takeoverSnapshotAndResultShapesStayObservable() {
         val snapshot = OemBluetoothTakeover.Snapshot(
             factoryState = 302,
@@ -165,6 +181,27 @@ class OemBluetoothControlTest {
         closed.set(true)
         send(1)
         assertEquals(count, log.size)
+    }
+
+    private class NforetekBluetooth(initiallyOn: Boolean) : Binder() {
+        val writes = AtomicInteger()
+        private var on = initiallyOn
+        init { attachInterface(null, "com.nforetek.bt.aidl.INfCommandBluetooth") }
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            data.enforceInterface("com.nforetek.bt.aidl.INfCommandBluetooth")
+            reply!!.writeNoException()
+            when (code) {
+                16 -> reply.writeInt(if (on) 1 else 0)
+                5 -> {
+                    val wanted = data.readInt() == 1
+                    writes.incrementAndGet()
+                    on = wanted
+                    reply.writeInt(1)
+                }
+                else -> error("Unexpected Nforetek transaction $code")
+            }
+            return true
+        }
     }
 
     private fun awaitUnregistered(settings: RadioSettings) {
