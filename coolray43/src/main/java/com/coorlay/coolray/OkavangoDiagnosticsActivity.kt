@@ -36,7 +36,7 @@ class OkavangoDiagnosticsActivity : Activity() {
             val padding = (24 * screen.density).toInt()
             setPadding(padding, padding, padding, padding)
             text = buildString {
-                appendLine("CarPlay Dev diagnostics")
+                appendLine("CarPlay diagnostics")
                 appendLine("Wired CarPlay is disabled in this build.")
                 appendLine()
                 appendLine("Android API ${Build.VERSION.SDK_INT} · ${Build.MODEL}")

@@ -138,42 +138,19 @@ class E01GocSppTransport private constructor(
 
     companion object {
         const val GOC_SPP_SOCKET = E01GocSppProtocol.SOCKET_NAME
-        private const val ACTIVATION_MARKER = "e01-goc-iap2-bootstrap-only"
-        private const val ACTIVATION_VALUE = "iap2-bootstrap-only"
-        private const val FULL_HANDOVER_MARKER = "e01-goc-iap2-full-handover"
-        private const val FULL_HANDOVER_VALUE = "iap2-full-handover"
         private val MAC = Regex("(?i)([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
-        fun bootstrapOnly(context: Context): Boolean =
-            activationMarker(context).let { it.isFile && it.readText().trim() == ACTIVATION_VALUE }
+        @Suppress("UNUSED_PARAMETER")
+        fun bootstrapOnly(context: Context): Boolean = false
 
-        fun fullHandover(context: Context): Boolean =
-            fullHandoverMarker(context).let { it.isFile && it.readText().trim() == FULL_HANDOVER_VALUE }
-
-        fun activationRequested(context: Context): Boolean =
-            bootstrapOnly(context) || fullHandover(context)
-
-        fun available(context: Context): Boolean =
-            E01GocLifecycle.packaged() ||
-                (BuildConfig.DEBUG && activationRequested(context))
+        @Suppress("UNUSED_PARAMETER")
+        fun available(context: Context): Boolean = E01GocLifecycle.packaged()
 
         fun open(context: Context): WirelessBluetoothTransport {
-            val marker = activationMarker(context)
-            val fullMarker = fullHandoverMarker(context)
-            val selectedMarker = when {
-                BuildConfig.DEBUG && marker.isFile &&
-                    marker.readText().trim() == ACTIVATION_VALUE -> marker
-                BuildConfig.DEBUG && fullMarker.isFile &&
-                    fullMarker.readText().trim() == FULL_HANDOVER_VALUE -> fullMarker
-                else -> null
+            if (!E01GocLifecycle.packaged()) {
+                throw IOException("E01 GOC runtime is not packaged")
             }
-            if (selectedMarker == null && !E01GocLifecycle.packaged()) {
-                throw IOException("E01 GOC iAP2 bootstrap activation marker is missing")
-            }
-            if (selectedMarker != null && !selectedMarker.delete()) {
-                throw IOException("Could not consume E01 GOC activation marker")
-            }
-            if (E01GocLifecycle.packaged() && !E01GocLifecycle.socketReady()) {
+            if (!E01GocLifecycle.socketReady()) {
                 E01GocLifecycle.start(context)
             }
             return E01GocSppTransport(
@@ -211,12 +188,6 @@ class E01GocSppTransport private constructor(
 
         private fun normalizeAddress(value: String?): String =
             value?.trim()?.uppercase(java.util.Locale.US).orEmpty()
-
-        private fun activationMarker(context: Context) =
-            java.io.File(context.filesDir, ACTIVATION_MARKER)
-
-        private fun fullHandoverMarker(context: Context) =
-            java.io.File(context.filesDir, FULL_HANDOVER_MARKER)
 
         private fun isSocketNotReady(error: IOException): Boolean {
             var cause: Throwable? = error

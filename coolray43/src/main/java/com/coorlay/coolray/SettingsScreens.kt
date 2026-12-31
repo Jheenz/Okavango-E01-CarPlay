@@ -141,7 +141,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             }
             panel.body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         }
-        if (BuildConfig.DEBUG) panel.action("Save log") { chooseLogDirectory() }
+        panel.action("Export connection log") { chooseLogDirectory() }
         if (host.videoActive) panel.action("Disconnect CarPlay", danger = true) {
             host.stopSession(); host.log("Disconnected")
         }
@@ -319,7 +319,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     private fun generalSettings(panel: CoorlayPanel) {
         val startup = panel.section("Startup")
         setting(panel, startup, "autoConnect", true, "Launch with vehicle",
-            "Launch CarPlay Dev automatically when the head unit starts")
+            "Launch CarPlay automatically when the head unit starts")
         setting(
             panel,
             startup,

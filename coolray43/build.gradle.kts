@@ -4,7 +4,11 @@ import java.security.MessageDigest
 plugins { id("com.android.application") }
 val wiredEnabled = true
 val wirelessTest = providers.gradleProperty("okavangoWireless").orNull == "true"
-val wirelessIntegrated = providers.gradleProperty("okavangoWirelessIntegrated").orNull == "true"
+val productionReleaseRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+val wirelessIntegrated = providers.gradleProperty("okavangoWirelessIntegrated").orNull == "true" ||
+    productionReleaseRequested
 val wirelessEnabled = wirelessTest || wirelessIntegrated
 val authentication = providers.environmentVariable("COORLAY_AUTH_ASSETS_DIR").orNull
     ?.let { file(it).canonicalFile }
@@ -133,6 +137,12 @@ val verifyReleaseSigning by tasks.registering {
         check(releaseSigningStore.isFile &&
             releaseCredentialNames.all { !releaseCredentials?.getProperty(it).isNullOrBlank() }) {
             "Configure the permanent APK signing key as described in build-inputs/README.md."
+        }
+        check(authenticationProvisioned) {
+            "Production release requires approved MFi accessory inputs."
+        }
+        check(gocRuntimeAvailable) {
+            "Production release requires the validated VF12LQJ GOC runtime."
         }
     }
 }
