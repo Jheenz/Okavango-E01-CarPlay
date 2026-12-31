@@ -39,6 +39,27 @@ internal object CoorlayStyle {
         addState(intArrayOf(android.R.attr.state_selected), surface(context, true, danger))
         addState(intArrayOf(), surface(context, primary, danger))
     }
+    fun switch(context: Context, checked: Boolean, checkedTrack: Int = 0xff167eb7.toInt()) =
+        Switch(context).apply {
+            isChecked = checked
+            switchMinWidth = dp(context, 64)
+            textOn = ""
+            textOff = ""
+            thumbDrawable = GradientDrawable().apply {
+                setColor(TEXT)
+                cornerRadius = dp(context, 14).toFloat()
+                setSize(dp(context, 26), dp(context, 26))
+            }
+            trackDrawable = StateListDrawable().apply {
+                fun track(color: Int) = GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadius = dp(context, 14).toFloat()
+                    setSize(dp(context, 64), dp(context, 28))
+                }
+                addState(intArrayOf(android.R.attr.state_checked), track(checkedTrack))
+                addState(intArrayOf(), track(0xff465163.toInt()))
+            }
+        }
 }
 
 internal class CoorlayPanel(private val activity: Activity, title: String, subtitle: String = "",
@@ -409,19 +430,12 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
         labels.addView(label(title, 20f, true))
         labels.addView(label(description, 15f).apply { setPadding(0, dp(4), 0, 0) })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        val control = Switch(activity).apply {
-            isChecked = checked; contentDescription = title; switchMinWidth = dp(64)
-            textOn = ""; textOff = ""
-            thumbDrawable = GradientDrawable().apply {
-                setColor(if (cockpit) Color.WHITE else CoorlayStyle.TEXT); cornerRadius = dp(14).toFloat(); setSize(dp(26), dp(26))
-            }
-            trackDrawable = StateListDrawable().apply {
-                fun track(color: Int) = GradientDrawable().apply {
-                    setColor(color); cornerRadius = dp(14).toFloat(); setSize(dp(64), dp(28))
-                }
-                addState(intArrayOf(android.R.attr.state_checked), track(if (cockpit) accentColor else 0xff167eb7.toInt()))
-                addState(intArrayOf(), track(0xff465163.toInt()))
-            }
+        val control = CoorlayStyle.switch(
+            activity,
+            checked,
+            if (cockpit) accentColor else 0xff167eb7.toInt(),
+        ).apply {
+            contentDescription = title
         }
         row.addView(control, LinearLayout.LayoutParams(-2, dp(48)))
         row.setOnClickListener { control.toggle() }

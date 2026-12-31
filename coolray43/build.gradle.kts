@@ -54,8 +54,8 @@ android {
         applicationId = "com.okavango.carplay"
         minSdk = 22
         targetSdk = 22
-        versionCode = 17
-        versionName = "1.0.0"
+        versionCode = 18
+        versionName = "1.0.1"
         multiDexEnabled = true
         // ClusterMediaTest's relay runs in the test package's own process, which loads only the main DEX.
         multiDexKeepProguard = file("multidex-test-keep.pro")

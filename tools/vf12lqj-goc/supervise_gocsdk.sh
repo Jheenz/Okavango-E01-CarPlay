@@ -67,6 +67,24 @@ now_seconds()
 pty_client_count()
 {
     count=0
+    factory_process_seen=0
+    for process in "${PROC_DIR}"/[0-9]*; do
+        command=$(cat "${process}/cmdline" 2>/dev/null)
+        case "$command" in
+            com.nforetek.bt|com.neusoft.geely.btphone.nf)
+                factory_process_seen=1
+                for descriptor in "${process}"/fd/[0-9]*; do
+                    [ -L "$descriptor" ] || continue
+                    [ "$(readlink "$descriptor" 2>/dev/null)" = "$PTY" ] || continue
+                    count=$((count + 1))
+                done
+                ;;
+        esac
+    done
+    if [ "$factory_process_seen" -eq 1 ]; then
+        echo "$count"
+        return 0
+    fi
     for descriptor in "${PROC_DIR}"/[0-9]*/fd/[0-9]*; do
         [ -L "$descriptor" ] || continue
         [ "$(readlink "$descriptor" 2>/dev/null)" = "$PTY" ] || continue
@@ -272,11 +290,14 @@ preflight()
 
 run_test()
 {
+    lifecycle_started=$(now_seconds)
     if ! preflight; then
         set_state PREFLIGHT_FAILED
         log "Preflight failed; stock daemon was not stopped."
         return 1
     fi
+    preflight_finished=$(now_seconds)
+    log "Preflight complete after $((preflight_finished - lifecycle_started))s."
     if [ -r "$WORK/app.pid" ]; then
         APP_PID=$(cat "$WORK/app.pid" 2>/dev/null)
         case "$APP_PID" in ''|*[!0-9]*) APP_PID= ;; esac
@@ -298,6 +319,7 @@ run_test()
         restore_stock
         return 1
     fi
+    log "Stock gocsdk stopped after $(( $(now_seconds) - preflight_finished ))s."
     if [ -e "$RELEASE" ] ||
         ([ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null); then
         log "Restoration requested after stock stopped."
@@ -319,6 +341,8 @@ run_test()
     started=$(now_seconds)
     deadline=$((started + READY_SECONDS))
     ready=0
+    process_seen=0
+    socket_seen=0
     while [ "$(now_seconds)" -le "$deadline" ]; do
         if [ -e "$RELEASE" ] ||
             ([ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null); then
@@ -326,8 +350,24 @@ run_test()
             restore_stock
             return 0
         fi
-        if [ "$(process_count "$CANDIDATE")" -ge 1 ] &&
-            [ -S "$SOCKET" ] &&
+        candidate_running=0
+        socket_ready=0
+        if [ "$(process_count "$CANDIDATE")" -ge 1 ]; then
+            candidate_running=1
+            if [ "$process_seen" -eq 0 ]; then
+                process_seen=1
+                log "Candidate process observed $(( $(now_seconds) - started ))s after launch."
+            fi
+        fi
+        if [ -S "$SOCKET" ]; then
+            socket_ready=1
+            if [ "$socket_seen" -eq 0 ]; then
+                socket_seen=1
+                log "Candidate reserved socket observed $(( $(now_seconds) - started ))s after launch."
+            fi
+        fi
+        if [ "$candidate_running" -eq 1 ] &&
+            [ "$socket_ready" -eq 1 ] &&
             [ "$(pty_client_count)" -ge 1 ]; then
             if ! chmod 600 "$SOCKET"; then
                 log "Could not restrict goc_spp to mode 0600."
@@ -359,6 +399,7 @@ run_test()
     else
         log "Candidate ready with root-only goc_spp mode; bounded test window is ${TEST_SECONDS}s."
     fi
+    log "Candidate ready elapsed=$(( $(now_seconds) - lifecycle_started ))s preflight=$((preflight_finished - lifecycle_started))s."
     set_state READY
     started=$(now_seconds)
     deadline=$((started + TEST_SECONDS))

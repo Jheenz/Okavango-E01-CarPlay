@@ -36,6 +36,8 @@ internal object E01GocLifecycle {
     fun packaged(): Boolean = BuildConfig.GOC_RUNTIME_PACKAGED
 
     fun active(): Boolean = active
+    fun preparing(): Boolean = preparing
+    fun ready(): Boolean = active && readyOnDevice()
 
     fun diagnostic(): String {
         val state = runCatching { File(RESTORE_DIR, "state").readText().trim() }

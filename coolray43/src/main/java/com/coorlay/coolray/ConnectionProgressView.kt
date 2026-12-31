@@ -33,6 +33,10 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
     private val detail = label(16f).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }
     private val buttons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
     private val card = LinearLayout(context)
+    private val icon = ImageView(context).apply {
+        setImageResource(R.mipmap.ic_carplay)
+        contentDescription = "CarPlay"
+    }
     private data class StepIndicator(val marker: View, val left: View, val right: View, val label: TextView)
     private val indicators = mutableListOf<StepIndicator>()
     private var steps = emptyList<String>()
@@ -47,10 +51,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         card.orientation = LinearLayout.VERTICAL
         card.gravity = Gravity.CENTER_HORIZONTAL
         card.setPadding(dp(20), dp(12), dp(20), dp(12))
-        card.addView(ImageView(context).apply {
-            setImageResource(R.mipmap.ic_carplay)
-            contentDescription = "CarPlay"
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        card.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(label(13f).apply { text = "CarPlay"; gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         card.addView(title, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -75,6 +76,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         current = -1; failedStep = -1
         title.text = heading
         mode(mode)
+        setBluetoothIcon(false)
         segments.visibility = View.VISIBLE; stepRow.visibility = View.VISIBLE
         segments.removeAllViews()
         indicators.clear()
@@ -122,6 +124,50 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
     /** What happens within the current step (e.g. a quiet retry); the steps stay as they are. */
     fun note(now: String) { if (showing && failedStep < 0) detail.text = now }
 
+    fun preparingBluetooth() {
+        if (!showing) return
+        setBluetoothIcon(true)
+        failedStep = -1
+        title.text = tr("Подготовка Bluetooth…", "Preparing Bluetooth…")
+        stepName.text = tr("Bluetooth", "Bluetooth")
+        detail.text = tr(
+            "Подождите, пока мы подготовим подключение.",
+            "Please wait while we prepare your connection.",
+        )
+        spinner.visibility = View.VISIBLE
+        failedMark.visibility = View.GONE
+    }
+
+    fun waitingForPhone(name: String) {
+        if (!showing) return
+        setBluetoothIcon(true)
+        failedStep = -1
+        title.text = tr("Подключите iPhone", "Connect your iPhone")
+        current = 0
+        stepName.text = tr("Подключение к Bluetooth", "Connect to Bluetooth")
+        stepName.setTextColor(CoorlayStyle.TEXT)
+        detail.text = "$name\n" +
+            tr(
+                "CarPlay запустится автоматически после подключения.",
+                "CarPlay will start automatically once connected.",
+            )
+        spinner.visibility = View.VISIBLE
+        failedMark.visibility = View.GONE
+        paintSegments()
+    }
+
+    fun connected() {
+        if (!showing) return
+        setBluetoothIcon(false)
+        if (steps.isNotEmpty()) current = steps.lastIndex
+        title.text = tr("Подключено", "Connected")
+        stepName.text = tr("CarPlay готов", "CarPlay is ready")
+        detail.text = ""
+        spinner.visibility = View.GONE
+        failedMark.visibility = View.GONE
+        paintSegments()
+    }
+
     /** Only for problems the driver can act on: plain words, what to do, and the way on (the last button is the main one). */
     fun failed(message: String, vararg actions: Pair<String, () -> Unit>) {
         if (!showing) return
@@ -163,6 +209,14 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         spinner.visibility = View.VISIBLE; failedMark.visibility = View.GONE
         detail.text = now
         paintSegments()
+    }
+
+    private fun setBluetoothIcon(bluetooth: Boolean) {
+        icon.setImageResource(
+            if (bluetooth) android.R.drawable.stat_sys_data_bluetooth
+            else R.mipmap.ic_carplay,
+        )
+        icon.contentDescription = if (bluetooth) "Bluetooth" else "CarPlay"
     }
 
     private fun paintSegments() {

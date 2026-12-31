@@ -9,7 +9,7 @@ import java.io.File
 
 object ConnectionDiagnostics {
     /** The driver's switches with the value in effect (stored, or the default when never changed). */
-    private val SWITCHES = listOf("autoConnect" to true, AUTO_WIRELESS to false, WIFI_DIRECT to true,
+    private val SWITCHES = listOf("autoConnect" to true, AUTO_WIRELESS to true, WIFI_DIRECT to true,
         DETAILED_LOGS to BuildConfig.DETAILED_LOGS_DEFAULT)
 
     /** Every setting in the report (user, 2026-10-12): the switches first, then all other stored values. */

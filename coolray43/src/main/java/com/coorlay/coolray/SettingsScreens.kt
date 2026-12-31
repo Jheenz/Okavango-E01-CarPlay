@@ -457,7 +457,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                     )
                     if (active) LegacySoftAp.verify(
                         runCatching {
-                            val wifi = activity.getSystemService(android.content.Context.WIFI_SERVICE)
+                            val wifi = activity.applicationContext
+                                .getSystemService(android.content.Context.WIFI_SERVICE)
                                 as android.net.wifi.WifiManager
                             wifi.javaClass.getMethod("getWifiApConfiguration").invoke(wifi)
                                 as? android.net.wifi.WifiConfiguration
@@ -884,7 +885,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
 
 /** A phone the driver picked in settings; the old "phone" key also held automatic picks and is ignored. */
 internal const val CHOSEN_PHONE = "chosenPhone"
-/** Wireless attempts without a press; separate from autostart and off by default since 2026-10-11. */
+/** Wireless attempts without a press; separate from vehicle autostart. */
 internal const val AUTO_WIRELESS = "autoWireless"
 /**
  * Wireless CarPlay over Wi-Fi Direct (on by default since 2026-10-13) or, when off, over the head-unit hotspot. A new key:

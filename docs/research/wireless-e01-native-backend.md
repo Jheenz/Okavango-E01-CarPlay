@@ -881,6 +881,61 @@ takeover occurs in that state. Once a compatible factory HFP/A2DP-connected
 iPhone is observed, its identity is captured and GOC preparation begins once
 in the background. A queued Wireless action waits on that operation.
 
+## Startup timing and home-state baseline
+
+The VF12LQJ supervisor now records preflight, stock-stop, candidate process,
+reserved-socket, PTY and total readiness timestamps without changing the
+validated daemon. Measured runs consistently showed approximately two seconds
+for stock shutdown and 43–48 seconds from candidate launch until the native
+socket and Nforetek PTY were both ready. That native-controller interval is
+the remaining cold-start bottleneck; safety checks are retained rather than
+reporting readiness from the state file alone. Readiness additionally requires
+`/dev/socket/goc_spp`, which prevents stale `READY` state from being reused
+after stock restoration.
+
+Automatic wireless preparation starts one second after application launch.
+Factory Bluetooth enable, phone/state observation and saved hotspot validation
+run before/alongside the candidate lifecycle; the driver sees
+“Preparing Bluetooth…” instead of an unresponsive home or a premature phone
+pairing instruction. The hotspot starts only after GOC readiness. A healthy
+supervised instance is reused, duplicate preparation is single-flight, and
+subsequent reconnects wait through restoration rather than launching a second
+supervisor.
+
+Automatic launch preparation stays in the background on the home screen. A
+manual Wireless press exposes the Preparing Bluetooth card immediately and
+queues behind the same single-flight operation. The full Bluetooth/waiting
+icons and detailed instructions are used only for an explicit connection
+screen or a genuine iPhone-waiting state, not as a forced launch overlay.
+
+Mario v0.5.1's local VF12LQJ runtime evidence did not produce `goc_spp` or
+replace the stock daemon, so it supplied no safe timing shortcut for this
+firmware. The Okavango implementation therefore retains its corrected
+stock-derived candidate and ExtraUtils-fixed-operation lifecycle.
+
+The home screen's former Settings and Exit cards are replaced with a live
+Bluetooth/iPhone/hotspot status card and Auto Connect, Fullscreen and Display
+Zoom controls. These controls share the existing preference keys and zoom
+reconnect behavior. The displayed package version comes from the installed
+APK (`versionName` and `versionCode`) rather than a static UI string.
+
+The first parked run of the targeted PTY implementation measured:
+
+- GOC preparation: 22.068 seconds;
+- preflight: 5 seconds;
+- stock shutdown: 2 seconds;
+- candidate process: 3 seconds after launch;
+- reserved socket: 13 seconds after launch;
+- final PTY-verified `READY`: 22 seconds total;
+- attempt to first CarPlay frame: 40.907 seconds;
+- application launch to first frame: 42.010 seconds.
+
+The reserved socket and PTY checks both remained mandatory. The prior
+preflight was approximately 32 seconds, so targeting the two known VF12LQJ
+factory processes removed most of that cost. The session completed iAP2 over
+Bluetooth, Wi-Fi tunnel handoff and CarPlay video, then restored stock
+`gocsdk`; the hotspot was stopped and the prior Wi-Fi client state restored.
+
 The integrated debug APK, focused unit tests and legacy-core tests pass
 offline. APK readback confirms:
 
