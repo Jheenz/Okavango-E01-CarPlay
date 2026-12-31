@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Handler
+import android.os.Binder
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import java.io.Closeable
 import com.coorlay.transport.WirelessBluetoothPeer
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -23,9 +25,16 @@ object OkavangoFactoryBluetooth {
     const val SETTINGS_DESCRIPTOR = "com.ecarx.xui.adaptapi.bt1.settings.IBtSettings"
     const val HFP_DESCRIPTOR = "com.ecarx.xui.adaptapi.bt1.hfp.IHfp"
     const val A2DP_DESCRIPTOR = "com.ecarx.xui.adaptapi.bt1.a2dp.IA2dp"
+    private const val SETTINGS_CALLBACK_DESCRIPTOR =
+        "com.ecarx.xui.adaptapi.bt1.settings.IBtSettingsCallback"
+    private const val HFP_CALLBACK_DESCRIPTOR =
+        "com.ecarx.xui.adaptapi.bt1.hfp.IHfpCallback"
 
     data class Snapshot(
         val localAddress: String,
+        val localName: String,
+        val enabled: Boolean,
+        val state: Int,
         val paired: List<WirelessBluetoothPeer>,
         val hfpAddress: String?,
         val a2dpAddress: String?,
@@ -34,6 +43,95 @@ object OkavangoFactoryBluetooth {
 
     fun isAvailable(context: Context): Boolean =
         OemBluetoothControl.resolve(context) == PACKAGE
+
+    fun observe(
+        context: Context,
+        onChange: () -> Unit,
+        report: (String) -> Unit = {},
+    ): Closeable {
+        val app = context.applicationContext ?: context
+        val handler = Handler(Looper.getMainLooper())
+        val notify = { handler.post { onChange() } }
+        val hfpCallback = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                if (code == android.os.IBinder.INTERFACE_TRANSACTION) {
+                    reply?.writeString(HFP_CALLBACK_DESCRIPTOR)
+                    return true
+                }
+                if (code == 1 || code == 2 || code == 3 || code == 4) {
+                    data.enforceInterface(HFP_CALLBACK_DESCRIPTOR)
+                    notify()
+                    reply?.writeNoException()
+                    return true
+                }
+                return super.onTransact(code, data, reply, flags)
+            }
+        }
+        val settingsCallback = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                if (code == android.os.IBinder.INTERFACE_TRANSACTION) {
+                    reply?.writeString(SETTINGS_CALLBACK_DESCRIPTOR)
+                    return true
+                }
+                if (code in 1..4 || code == 8) {
+                    data.enforceInterface(SETTINGS_CALLBACK_DESCRIPTOR)
+                    notify()
+                    reply?.writeNoException()
+                    return true
+                }
+                return super.onTransact(code, data, reply, flags)
+            }
+        }
+        val settings = java.util.concurrent.atomic.AtomicReference<IBinder?>()
+        val hfp = java.util.concurrent.atomic.AtomicReference<IBinder?>()
+        var bound = false
+        var closed = false
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                if (closed) return
+                try {
+                    val settingsBinder = transactBinder(service, MANAGER_DESCRIPTOR, 8)
+                    val hfpBinder = transactBinder(service, MANAGER_DESCRIPTOR, 1)
+                    settings.set(settingsBinder)
+                    hfp.set(hfpBinder)
+                    settingsBinder?.let {
+                        registerCallback(it, SETTINGS_DESCRIPTOR, 2, settingsCallback)
+                    }
+                    hfpBinder?.let {
+                        registerCallback(it, HFP_DESCRIPTOR, 2, hfpCallback)
+                    }
+                    report("Factory Bluetooth HFP/settings observers registered")
+                } catch (error: Throwable) {
+                    report(
+                        "Factory Bluetooth observer registration failed: " +
+                            "${error.javaClass.simpleName}: ${error.message}",
+                    )
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                if (!closed) notify()
+            }
+        }
+        handler.post {
+            if (!closed) {
+                bound = app.bindService(
+                    Intent().setComponent(ComponentName(PACKAGE, SERVICE)),
+                    connection,
+                    Context.BIND_AUTO_CREATE,
+                )
+                if (!bound) report("Factory Bluetooth observer bind was rejected")
+            }
+        }
+        return Closeable {
+            closed = true
+            settings.get()?.let { unregisterCallback(it, SETTINGS_DESCRIPTOR, 3, settingsCallback) }
+            hfp.get()?.let { unregisterCallback(it, HFP_DESCRIPTOR, 3, hfpCallback) }
+            handler.post {
+                if (bound) try { app.unbindService(connection) } catch (_: Throwable) {}
+            }
+        }
+    }
 
     fun read(context: Context, timeoutMillis: Long = 3000): Snapshot {
         val app = context.applicationContext ?: context
@@ -97,6 +195,10 @@ object OkavangoFactoryBluetooth {
 
         val local = transactString(settings, SETTINGS_DESCRIPTOR, 16)
             .let(::normalizeAddress)
+        val localName = transactString(settings, SETTINGS_DESCRIPTOR, 14)
+            .trim()
+        val enabled = transactBoolean(settings, SETTINGS_DESCRIPTOR, 18)
+        val state = transactInt(settings, SETTINGS_DESCRIPTOR, 19)
         val paired = readPairedDevices(settings)
         val hfpAddress = hfp?.let { binder ->
             transactString(binder, HFP_DESCRIPTOR, 6).let(::normalizeAddressOrNull)
@@ -104,7 +206,7 @@ object OkavangoFactoryBluetooth {
         val a2dpAddress = a2dp?.let { binder ->
             transactString(binder, A2DP_DESCRIPTOR, 6).let(::normalizeAddressOrNull)
         }
-        return Snapshot(local, paired, hfpAddress, a2dpAddress, spp)
+        return Snapshot(local, localName, enabled, state, paired, hfpAddress, a2dpAddress, spp)
     }
 
     private fun readPairedDevices(settings: IBinder): List<WirelessBluetoothPeer> {
@@ -188,6 +290,46 @@ object OkavangoFactoryBluetooth {
             check(binder.transact(code, data, reply, 0)) { "Binder transaction $code rejected" }
             reply.readException()
             reply.readString().orEmpty()
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun transactBoolean(binder: IBinder, descriptor: String, code: Int): Boolean =
+        transactInt(binder, descriptor, code) != 0
+
+    private fun transactInt(binder: IBinder, descriptor: String, code: Int): Int {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(descriptor)
+            check(binder.transact(code, data, reply, 0)) { "Binder transaction $code rejected" }
+            reply.readException()
+            reply.readInt()
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun registerCallback(binder: IBinder, descriptor: String, code: Int, callback: Binder) {
+        transactCallback(binder, descriptor, code, callback)
+    }
+
+    private fun unregisterCallback(binder: IBinder, descriptor: String, code: Int, callback: Binder) {
+        runCatching { transactCallback(binder, descriptor, code, callback) }
+    }
+
+    private fun transactCallback(binder: IBinder, descriptor: String, code: Int, callback: Binder) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(descriptor)
+            data.writeStrongBinder(callback)
+            check(binder.transact(code, data, reply, 0)) { "Callback transaction $code rejected" }
+            reply.readException()
+            check(reply.readInt() != 0) { "Callback transaction $code returned false" }
         } finally {
             reply.recycle()
             data.recycle()

@@ -1,0 +1,67 @@
+package com.coorlay.coolray
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class E01PhoneSelectionTest {
+    private val dock = PairedPhone("60:83:73:2F:DF:03", "Dock’s iPhone")
+    private val other = PairedPhone("11:22:33:44:55:66", "Other iPhone")
+    private val audio = PairedPhone("AA:BB:CC:DD:EE:FF", "Car Audio")
+
+    @Test fun connectedIphoneWinsOverOlderPreference() {
+        assertEquals(
+            dock,
+            selectAutomaticWirelessPhone(
+                listOf(dock, other),
+                setOf(dock.address),
+                preferredAddress = other.address,
+                chosenAddress = other.address,
+            ),
+        )
+    }
+
+    @Test fun factoryAudioOnlyNeverBecomesAutomaticTarget() {
+        assertNull(
+            selectAutomaticWirelessPhone(
+                listOf(audio, dock),
+                setOf(audio.address),
+                preferredAddress = dock.address,
+                chosenAddress = null,
+            ),
+        )
+    }
+
+    @Test fun multipleAmbiguousIphonesRequireUserChoice() {
+        assertNull(
+            selectAutomaticWirelessPhone(
+                listOf(dock, other),
+                emptySet(),
+                preferredAddress = null,
+                chosenAddress = null,
+            ),
+        )
+    }
+
+    @Test fun pairedIphoneIsNotSelectedUntilFactoryBluetoothConnects() {
+        assertNull(
+            selectAutomaticWirelessPhone(
+                listOf(audio, dock),
+                emptySet(),
+                preferredAddress = null,
+                chosenAddress = null,
+            ),
+        )
+    }
+
+    @Test fun invalidExplicitFactoryAudioChoiceIsIgnored() {
+        assertNull(
+            selectAutomaticWirelessPhone(
+                listOf(audio, other, dock),
+                emptySet(),
+                preferredAddress = null,
+                chosenAddress = audio.address,
+            ),
+        )
+    }
+}

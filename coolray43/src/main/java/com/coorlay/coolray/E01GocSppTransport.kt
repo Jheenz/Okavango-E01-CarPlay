@@ -40,6 +40,7 @@ class E01GocSppTransport private constructor(
     }
 
     private var closed = false
+    private var connected = false
 
     @SuppressLint("HardwareIds", "MissingPermission")
     override fun localAddress(): String {
@@ -103,6 +104,7 @@ class E01GocSppTransport private constructor(
                     if (remaining <= 0) throw IOException("E01 GOC connection timed out before SPP settled")
                     sleeper(minOf(connectionSettleDelayMillis, remaining))
                 }
+                connected = true
                 return transport
             } catch (error: IOException) {
                 last = error
@@ -129,7 +131,9 @@ class E01GocSppTransport private constructor(
     }
 
     override fun close() {
+        if (closed) return
         closed = true
+        if (connected) E01GocLifecycle.requestRestore(context)
     }
 
     companion object {
@@ -150,7 +154,8 @@ class E01GocSppTransport private constructor(
             bootstrapOnly(context) || fullHandover(context)
 
         fun available(context: Context): Boolean =
-            BuildConfig.DEBUG && activationRequested(context)
+            E01GocLifecycle.packaged() ||
+                (BuildConfig.DEBUG && activationRequested(context))
 
         fun open(context: Context): WirelessBluetoothTransport {
             val marker = activationMarker(context)
@@ -162,12 +167,13 @@ class E01GocSppTransport private constructor(
                     fullMarker.readText().trim() == FULL_HANDOVER_VALUE -> fullMarker
                 else -> null
             }
-            if (selectedMarker == null) {
+            if (selectedMarker == null && !E01GocLifecycle.packaged()) {
                 throw IOException("E01 GOC iAP2 bootstrap activation marker is missing")
             }
-            if (!selectedMarker.delete()) {
+            if (selectedMarker != null && !selectedMarker.delete()) {
                 throw IOException("Could not consume E01 GOC activation marker")
             }
+            if (E01GocLifecycle.packaged()) E01GocLifecycle.start(context)
             return E01GocSppTransport(
                 context = context,
                 socketFactory = ::AndroidE01GocSppSocket,

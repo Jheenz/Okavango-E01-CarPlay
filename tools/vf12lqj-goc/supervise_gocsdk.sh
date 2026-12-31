@@ -20,6 +20,7 @@ RELEASE="${WORK}/restore"
 LAUNCH_PID="${WORK}/supervisor.pid"
 OWNER_PID=
 AP_MONITOR_PID=
+APP_PID=
 RESTORING=0
 
 mkdir -p "$WORK" || exit 1
@@ -27,11 +28,19 @@ mkdir -p "$WORK" || exit 1
 log()
 {
     echo "$(date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null) $*" >>"$LOG"
+    if [ -n "$SOCKET_GID" ]; then
+        chown "0:${SOCKET_GID}" "$LOG" 2>/dev/null || true
+    fi
+    chmod 640 "$LOG" 2>/dev/null || true
 }
 
 set_state()
 {
     echo "$1" >"$STATE"
+    if [ -n "$SOCKET_GID" ]; then
+        chown "0:${SOCKET_GID}" "$STATE" 2>/dev/null || true
+    fi
+    chmod 640 "$STATE" 2>/dev/null || true
 }
 
 process_count()
@@ -268,8 +277,18 @@ run_test()
         log "Preflight failed; stock daemon was not stopped."
         return 1
     fi
+    if [ -r "$WORK/app.pid" ]; then
+        APP_PID=$(cat "$WORK/app.pid" 2>/dev/null)
+        case "$APP_PID" in ''|*[!0-9]*) APP_PID= ;; esac
+    fi
+    if [ -e "$RELEASE" ] ||
+        ([ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null); then
+        log "Restoration requested during preflight."
+        set_state RESTORED
+        return 0
+    fi
 
-    rm -f "$RELEASE" "$AP_CHANNEL_FILE"
+    rm -f "$AP_CHANNEL_FILE"
     trap 'restore_stock' EXIT HUP INT TERM
     set_state STOPPING_STOCK
     log "Stopping stock gocsdk service."
@@ -278,6 +297,12 @@ run_test()
         log "Stock daemon did not stop; attempting restore."
         restore_stock
         return 1
+    fi
+    if [ -e "$RELEASE" ] ||
+        ([ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null); then
+        log "Restoration requested after stock stopped."
+        restore_stock
+        return 0
     fi
 
     set_state STARTING_CANDIDATE
@@ -295,6 +320,12 @@ run_test()
     deadline=$((started + READY_SECONDS))
     ready=0
     while [ "$(now_seconds)" -le "$deadline" ]; do
+        if [ -e "$RELEASE" ] ||
+            ([ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null); then
+            log "Restoration requested while waiting for candidate readiness."
+            restore_stock
+            return 0
+        fi
         if [ "$(process_count "$CANDIDATE")" -ge 1 ] &&
             [ -S "$SOCKET" ] &&
             [ "$(pty_client_count)" -ge 1 ]; then
@@ -347,6 +378,11 @@ run_test()
             restore_stock
             return 1
         fi
+        if [ -n "$APP_PID" ] && ! kill -0 "$APP_PID" 2>/dev/null; then
+            log "Owning application process exited."
+            restore_stock
+            return 0
+        fi
         sleep 1
     done
 
@@ -359,7 +395,6 @@ case "${1:-check}" in
         preflight
         ;;
     detach)
-        preflight || exit 1
         if [ -e "$LAUNCH_PID" ]; then
             old_pid=$(cat "$LAUNCH_PID" 2>/dev/null)
             if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then

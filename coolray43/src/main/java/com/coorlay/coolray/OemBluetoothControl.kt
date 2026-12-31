@@ -292,6 +292,11 @@ object OemBluetoothControl {
                 if (current != previous) { report(current.describe()); previous = current }
                 if (enable && enabled && state == STATE_ON) return
                 if (!enable && (!enabled || state == STATE_OFF)) return
+                if (call.result.get().enableAccepted == true) {
+                    call.stage.set(if (enable) "wait for Nf ON" else "wait for Nf OFF")
+                    Thread.sleep(200)
+                    continue
+                }
                 call.stage.set(if (enable) "Nf enable" else "Nf disable")
                 val accepted = transact(manager, NF_COMMAND_DESCRIPTOR, NF_SET_ENABLE,
                     { it.writeInt(if (enable) 1 else 0) }) { it.readInt() != 0 }

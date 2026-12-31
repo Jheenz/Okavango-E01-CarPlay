@@ -827,3 +827,71 @@ channel callback and therefore could not echo the payload. The temporary
 service, SPP helper and ExtraUtils helper were removed, the Mac pairing was
 forgotten on both devices, and fresh stock logs showed the temporary address
 removed while the original Dock iPhone and `juliesqy` pairings remained.
+
+## Packaged standalone lifecycle status
+
+Post-checkpoint development packages the exact validated candidate, the exact
+stock copy, the supervisor and a fixed root wrapper as private APK assets. The
+candidate and stock SHA-256 values are checked both by the Gradle build and by
+the application before extraction.
+
+The application uses the firmware's `ExtraUtilsService` only for two internally
+generated operations, `start` and `restore`. The transaction does not accept a
+user-provided command. Its privileged script accepts only those two exact
+actions, compares the live stock daemon with the packaged stock before
+takeover, stages only under `/data/local/tmp/okavango-goc`, and constrains the
+socket to `root:<application GID> 0660`. The Binder call is bounded to 2.5
+seconds; the supervisor remains independently bounded by its timeout and
+process-death checks.
+
+Normal wireless startup no longer depends on ADB, a staged marker or a phone
+picker. The current connected iPhone is selected before takeover, with the last
+successful or explicitly preferred iPhone used only as a restricted fallback.
+Factory hotspot details are detected or reused from the dedicated settings
+screen, the live `ap0` channel remains dynamic, and stock restoration is
+requested as soon as the bootstrap transport closes at Wi-Fi handoff.
+
+VF12LQJ automatic hotspot control uses the Android 5.1 `WifiManager` hidden
+SoftAP API rather than an OEM shell. The factory `HUR` WPA2 configuration is
+read and reused, the app waits through `DISABLED`, `ENABLING` and `ENABLED`,
+and it then waits for an IPv4-capable `ap0` before continuing. The firmware's
+`WifiServiceImpl` additionally requires `CHANGE_NETWORK_STATE`; that normal
+permission is declared alongside `CHANGE_WIFI_STATE`. A persistent ownership
+record distinguishes a hotspot started by Okavango from one already enabled by
+the driver. Session end, cancellation and startup orphan recovery stop only an
+app-owned hotspot and restore the previous Wi-Fi-client state. Wireless GOC
+preparation is single-flight after automatic iPhone selection, so an early
+Wireless tap waits on the same background readiness operation and wired mode
+does not start the candidate.
+
+The 2026-12-31 parked run verified app-owned factory hotspot activation on
+VF12LQJ: the framework changed through SoftAP states 11, 12 and 13, read back
+the existing SSID and password, and `ap0` became operational. After the
+connection was cancelled, the app stopped the owned SoftAP and restored Wi-Fi
+successfully. ADB loss occurred as expected during Wi-Fi radio switching.
+
+The wireless screen now treats factory Bluetooth as a persistent prerequisite
+state machine. `IBtSettings` transactions 14/16/18/19 provide the dynamic
+local name, address, enabled flag and controller state. If Bluetooth is off,
+the existing verified Neusoft control path enables it. The app registers the
+factory `IHfpCallback` and `IBtSettingsCallback` binders, while also polling the
+same state as a firmware fallback. No compatible connected iPhone produces the
+normal “Connect your iPhone to <factory Bluetooth name>” screen; no GOC
+takeover occurs in that state. Once a compatible factory HFP/A2DP-connected
+iPhone is observed, its identity is captured and GOC preparation begins once
+in the background. A queued Wireless action waits on that operation.
+
+The integrated debug APK, focused unit tests and legacy-core tests pass
+offline. APK readback confirms:
+
+- candidate `0d74f38fae3b7de919707ffc94da7fe7effcc9faec25e8bebb56ebf0a1852788`;
+- stock `5edf2271550e7b1ee862ecc06528d94325d18c2040994cf53476db85bee0a58f`;
+- packaged supervisor and root wrapper;
+- approved offline MFi material.
+
+Standalone operation remains physically unverified. Before it can be claimed,
+parked validation must prove APK-only startup from the E01, automatic phone
+selection, immediate restoration after Wi-Fi handoff, repeated sessions and
+reboot recovery without `adb`, markers or external preparation. The remaining
+firmware dependency is the OEM ExtraUtils maintenance service; no generic root
+shell, security bypass or `/system` replacement is part of the design.

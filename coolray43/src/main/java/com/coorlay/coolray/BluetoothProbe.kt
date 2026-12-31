@@ -14,6 +14,7 @@ data class BluetoothSnapshot(
     val localAddress: String? = null,
     val error: String? = null,
     val backend: String = "Android",
+    val localName: String? = null,
     /** Paired phones the head unit is linked to right now (calls or music), when the backend can tell. */
     val connected: Set<String> = emptySet(),
 ) {
@@ -38,7 +39,7 @@ data class BluetoothSnapshot(
                 if (state != BluetoothAdapter.STATE_ON) BluetoothSnapshot(state)
                 else BluetoothSnapshot(state, adapter.bondedDevices.map {
                     PairedPhone(it.address, it.name ?: tr("Bluetooth-устройство", "Bluetooth device"))
-                }.sortedBy { it.label }, adapter.address)
+                }.sortedBy { it.label }, adapter.address, localName = adapter.name)
             }
         } catch (error: Exception) {
             BluetoothSnapshot(null, error = "${error.javaClass.simpleName}: ${error.message}")

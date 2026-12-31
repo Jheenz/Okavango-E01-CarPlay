@@ -65,6 +65,7 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
         val stream = legacyAudioStream(format.audioType, format.payloadType, navigationStreamType)
         val prefs = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
         val gainPercent = when {
+            format.audioType.contains("ringtone", true) -> prefs.getInt("audioRingtoneVolume", 100)
             format.audioType.contains("telephony", true) ||
                 format.audioType.contains("call", true) -> prefs.getInt("audioCallVolume", 100)
             format.audioType.contains("speech", true) ||

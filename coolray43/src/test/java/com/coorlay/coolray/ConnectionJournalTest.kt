@@ -64,4 +64,17 @@ class ConnectionJournalTest {
         journal.flush(500)
         assertEquals(listOf("before", "after"), journal.lines())
     }
+
+    @Test fun essentialSessionEventsHaveSeparateLossResistantJournal() {
+        val journal = ConnectionJournal(folder.root)
+        journal.add("video frame details")
+        journal.add("STEP bt/rfcomm: connecting")
+        journal.add("CarPlay connected")
+        journal.flush(2000)
+        val summary = journal.sessionFile.readText()
+        assertFalse(summary.contains("video frame details"))
+        assertTrue(summary.contains("STEP bt/rfcomm: connecting"))
+        assertTrue(summary.contains("CarPlay connected"))
+        journal.close()
+    }
 }

@@ -236,7 +236,8 @@ object DiagnosticLogExporter {
                 section("CPU load (1 s)", cpuLoad())
                 // Newest first: a report cut short (drive pulled early) must still hold the latest run.
                 for ((name, limit) in listOf("connection-journal.txt" to Long.MAX_VALUE,
-                        "connection-journal.previous.txt" to PREVIOUS_JOURNAL_TAIL_BYTES)) {
+                        "connection-journal.previous.txt" to PREVIOUS_JOURNAL_TAIL_BYTES,
+                        ConnectionJournal.SESSION_JOURNAL to Long.MAX_VALUE)) {
                     val journal = File(context.filesDir, name)
                     if (journal.exists()) {
                         writer.write("\n===== App journal ($name) =====\n")

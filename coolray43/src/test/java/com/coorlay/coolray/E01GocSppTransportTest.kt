@@ -11,7 +11,6 @@ import java.io.PipedOutputStream
 import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -143,7 +142,6 @@ class E01GocSppTransportTest {
                 100,
             )
         }
-        assertFalse(E01GocSppTransport.available(context()))
     }
 
     @Test fun zeroTimeoutDoesNotBlockOnAnEmptySocket() {

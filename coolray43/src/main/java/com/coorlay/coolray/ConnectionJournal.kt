@@ -34,6 +34,7 @@ internal class ConnectionJournal(
 
     val file: File get() = File(directory, JOURNAL)
     val previousFile: File get() = File(directory, PREVIOUS_JOURNAL)
+    val sessionFile: File get() = File(directory, SESSION_JOURNAL)
 
     /**
      * Shows the end of earlier runs' journal (up to 8 MB on disk: only its tail is read, off the UI
@@ -89,10 +90,30 @@ internal class ConnectionJournal(
         try {
             val output = writer ?: FileOutputStream(file, true).bufferedWriter(Charsets.UTF_8).also { writer = it }
             output.write(entry); output.write("\n")
+            appendSessionEvent(entry)
             if (worker.queue.isEmpty()) flushFile()
         } catch (error: Exception) {
             onWriteError(error)
             closeFile()
+        }
+
+    }
+
+    private fun appendSessionEvent(entry: String) {
+        if (!SESSION_EVENT.containsMatchIn(entry)) return
+        try {
+            val target = sessionFile
+            FileOutputStream(target, true).bufferedWriter(Charsets.UTF_8).use {
+                it.write(entry)
+                it.write("\n")
+            }
+            if (target.length() > SESSION_MAX_BYTES) {
+                val retained = DiagnosticLogExporter.journalTail(target, SESSION_TAIL_BYTES) { _, tail ->
+                    tail.toList()
+                }
+                target.writeText(retained.joinToString("\n") + "\n")
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -121,9 +142,18 @@ internal class ConnectionJournal(
     companion object {
         const val JOURNAL = "connection-journal.txt"
         const val PREVIOUS_JOURNAL = "connection-journal.previous.txt"
+        const val SESSION_JOURNAL = "connection-session-journal.txt"
         /** Lines kept in memory for the journal screen. */
         const val MAX_LINES = 1200
         private const val HISTORY_LINES = 400
         private const val HISTORY_BYTES = 256L * 1024
+        private const val SESSION_MAX_BYTES = 1024L * 1024
+        private const val SESSION_TAIL_BYTES = 768L * 1024
+        private val SESSION_EVENT = Regex(
+            "(?i)(STEP |START:|CarPlay connected|CarPlay session ended|wireless |" +
+                "iap2 (identification|authentication|subscriptions)|0x570[23]|0x4301|" +
+                "AirPlay session|WLAN:|ERROR|restore|RESTORE|GOC |E01 |Bluetooth bootstrap|" +
+                "controller teardown)",
+        )
     }
 }
