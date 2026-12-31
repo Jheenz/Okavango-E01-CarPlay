@@ -668,6 +668,18 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                     "The iPhone is joining the head-unit Wi-Fi and starting CarPlay…"))
             is CarPlayStatus.Failed -> wirelessFailed(status.message)
             CarPlayStatus.ControlEnded -> if (!videoActive) wirelessFailed("Wireless iAP2 control timed out")
+            CarPlayStatus.BootstrapComplete -> {
+                wirelessConnecting = false
+                stopAuto("iAP2 bootstrap complete")
+                progress.message(
+                    tr("iAP2 bootstrap завершён", "iAP2 bootstrap complete"),
+                    tr(
+                        "RFCOMM, идентификация и MFi подтверждены. Wi-Fi CarPlay не запускался.",
+                        "RFCOMM, identification and MFi succeeded. Wi-Fi CarPlay was not started.",
+                    ),
+                    tr("Закрыть", "Close") to { endWirelessFlow() },
+                )
+            }
             else -> Unit
         }
     }
@@ -775,6 +787,25 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             }.getOrNull()
             if (snapshot.state == BluetoothAdapter.STATE_ON && usableWirelessBluetoothAddress(address))
                 return snapshot.copy(localAddress = address)
+            if (E01GocSppTransport.activationRequested(applicationContext)) {
+                try {
+                    val factory = OkavangoFactoryBluetooth.read(applicationContext)
+                    val connected = setOfNotNull(factory.hfpAddress, factory.a2dpAddress)
+                    return BluetoothSnapshot(
+                        state = BluetoothAdapter.STATE_ON,
+                        phones = factory.paired.map { PairedPhone(it.address, it.name) },
+                        localAddress = factory.localAddress,
+                        backend = OemBluetoothDiagnostics.NFORETEK_BACKEND,
+                        connected = connected,
+                    )
+                } catch (error: Throwable) {
+                    log(
+                        "E01 bootstrap factory Bluetooth read failed: " +
+                            "${error.javaClass.simpleName}: ${error.message}",
+                        display = false,
+                    )
+                }
+            }
             if (OemBluetoothDiagnostics.hasNforetek(applicationContext))
                 return snapshot.copy(backend = OemBluetoothDiagnostics.NFORETEK_BACKEND,
                     error = tr("Прошивка Nforetek не предоставляет канал RFCOMM/iAP2. Используйте USB.",
@@ -1125,7 +1156,9 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 log("CarPlay bluetoothIDs=${if (mac == null) "none" else "OEM adapter"}", display = false)
                 // Always on since the switch was removed (agreed 2026-10-13).
                 val microphone = true
-                val factoryHotspot = if (wireless) try {
+                val bootstrapOnly = wireless &&
+                    E01GocSppTransport.bootstrapOnly(applicationContext)
+                val factoryHotspot = if (wireless && !bootstrapOnly) try {
                     LegacySoftAp.factorySettings(applicationContext)
                 } catch (error: Exception) {
                     failedRun = run
@@ -1157,6 +1190,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                     manualHotspotSecurity = if (manual) ManualHotspotSecurity.WPA2 else ManualHotspotSecurity.OPEN,
                     wirelessBluetoothDeviceAddress = if (wireless) sessionPhone else null,
                     wirelessBluetoothPreferredAddress = sessionPreferredPhone ?: prefs.getString(LAST_PHONE, null),
+                    wirelessBootstrapOnly = bootstrapOnly,
                     availableCurrentMilliAmps = 0,
                     advertisePowerSourceUpdate = !BuildConfig.OMIT_POWER_SOURCE_UPDATE,
                     detailedTransportLogs = detailedLogs)
@@ -1321,7 +1355,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 // Always sampled in wireless sessions (the silence check needs it); journaled only with detailed logs.
                 if (wireless) {
                     wlanStatsLogged = detailedLogs
-                    wlanStats = WlanStats(groupOnly = !manual)
+                    wlanStats = WlanStats(groupOnly = !manual, apOnly = manual)
                     runOnUiThread { handler.removeCallbacks(wlanTick); handler.postDelayed(wlanTick, WLAN_STATS_MS) }
                 }
                 log("START: starting the controller", display = false)
@@ -1504,6 +1538,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         CarPlayStatus.RunningWireless, CarPlayStatus.RunningControl -> tr("Ожидание изображения CarPlay", "Waiting for the CarPlay picture")
         CarPlayStatus.WirelessActive -> tr("CarPlay подключён", "CarPlay connected")
         CarPlayStatus.ControlEnded -> tr("Соединение завершено", "Connection ended")
+        CarPlayStatus.BootstrapComplete -> tr("iAP2 bootstrap завершён", "iAP2 bootstrap complete")
         // «iAP2 link ended» is the iPhone closing the session, not a coorlay crash (tester read it as one).
         is CarPlayStatus.Failed -> if (value.message.contains("iAP2 link ended")) tr("iPhone завершил CarPlay", "The iPhone ended CarPlay")
             else tr("Ошибка CarPlay", "CarPlay error") + ": ${value.message}"

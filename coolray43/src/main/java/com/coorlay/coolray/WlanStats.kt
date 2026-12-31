@@ -13,6 +13,8 @@ internal class WlanStats(
      * received 5–30 packets per 5 s and the frozen picture stayed for minutes (tester, 2026-10-14 07:39).
      */
     val groupOnly: Boolean = false,
+    /** Factory/manual hotspot sessions carry CarPlay on ap0, not wlan0. */
+    val apOnly: Boolean = false,
     private val read: (String) -> String? = { path -> try { File(path).readText() } catch (_: Exception) { null } },
 ) {
     private var previous: Map<String, Long>? = null
@@ -50,7 +52,12 @@ internal class WlanStats(
         val seen = mutableListOf<String>()
         read("/proc/net/dev")?.lineSequence()?.forEach { line ->
             val name = line.substringBefore(':', "").trim()
-            if (if (groupOnly) !name.startsWith("p2p-") else name != "wlan0" && !name.startsWith("p2p")) return@forEach
+            val include = when {
+                apOnly -> name == "ap0"
+                groupOnly -> name.startsWith("p2p-")
+                else -> name == "wlan0" || name.startsWith("p2p")
+            }
+            if (!include) return@forEach
             val v = line.substringAfter(':').trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
             if (v.size < 12) return@forEach
             seen += name

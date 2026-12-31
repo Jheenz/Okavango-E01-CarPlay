@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Direct mapping of the VF12LQJ Neusoft/Nforetek factory Bluetooth APIs. */
 object OkavangoFactoryBluetooth {
     const val PACKAGE = "com.neusoft.geely.btphone.nf"
-    const val SERVICE = "$PACKAGE.service.BtManagerService"
+    const val SERVICE = "$PACKAGE.BtManagerService"
     const val ACTION = "$PACKAGE.service.BtPhoneManagerService"
     const val MANAGER_DESCRIPTOR = "com.neusoft.geely.btphone.service.IBtPhoneManager"
     const val SETTINGS_DESCRIPTOR = "com.ecarx.xui.adaptapi.bt1.settings.IBtSettings"

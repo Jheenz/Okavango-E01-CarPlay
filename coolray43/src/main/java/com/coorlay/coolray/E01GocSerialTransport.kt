@@ -51,7 +51,7 @@ enum class E01SppFraming {
 
 /** Command bridge implemented only by an owner that has been verified on-device. */
 interface E01GocSerialGateway {
-    fun connect(address: String, framing: E01SppFraming, timeoutMillis: Long)
+    fun connect(address: String, uuid: UUID, framing: E01SppFraming, timeoutMillis: Long)
     fun send(address: String, framing: E01SppFraming, instanceIndex: Int, data: ByteArray)
     fun disconnect(address: String, framing: E01SppFraming, instanceIndex: Int)
     fun close()
@@ -98,7 +98,7 @@ class E01GocSerialTransport private constructor(
             if (closed.get()) throw IOException("VF12LQJ serial SPP transport cancelled")
             if (System.nanoTime() >= deadline) throw IOException("VF12LQJ serial SPP connection timed out")
             try {
-                gateway.connect(normalized, framing, remainingMillis(deadline))
+                gateway.connect(normalized, uuid, framing, remainingMillis(deadline))
                 val result = SerialSppStream(gateway, framing, normalized)
                 stream = result
                 return result

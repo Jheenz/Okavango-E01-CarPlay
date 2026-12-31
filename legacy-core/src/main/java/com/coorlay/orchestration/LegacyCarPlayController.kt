@@ -66,6 +66,7 @@ import com.coorlay.transport.Iap2WirelessCarPlayEndpoint
 import com.coorlay.transport.Iap2WirelessControlClient
 import com.coorlay.transport.Iap2WirelessControlTerminal
 import com.coorlay.transport.Iap2WirelessIdentification
+import com.coorlay.transport.Iap2WirelessSecurity
 import com.coorlay.transport.I2cTransport
 import com.coorlay.transport.I2cTransportException
 import com.coorlay.transport.IphoneCarPlayConfiguration
@@ -121,6 +122,7 @@ sealed class CarPlayStatus {
     data object AttachingNetwork : CarPlayStatus()
     data object RunningControl : CarPlayStatus()
     data object ControlEnded : CarPlayStatus()
+    data object BootstrapComplete : CarPlayStatus()
     data class Failed(val message: String, val wifiResetRequired: Boolean = false) : CarPlayStatus()
 }
 
@@ -1014,6 +1016,86 @@ class CarPlayController(
                 peer = WirelessBluetoothPeer(standardDevice.address, bluetoothName(standardDevice).orEmpty())
                 hostBluetoothMac = accessoryBluetoothMac(adapter)
             }
+
+            if (config.wirelessBootstrapOnly) {
+                onStatus(CarPlayStatus.ConnectingBluetooth)
+                debugLog("wireless bootstrap-only RFCOMM test before hotspot/VPN setup")
+                val stream = if (backend != null) {
+                    var connected: BlockingDuplexByteStream? = null
+                    var lastError: Exception? = null
+                    for ((attempt, candidate) in candidates.withIndex()) {
+                        if (isStaleWirelessRun(generation)) break
+                        val transport = if (attempt == 0) backend else
+                            (wirelessBluetoothFactory?.invoke() ?: break).also { oemBluetoothTransport = it }
+                        try {
+                            connected = transport.connect(
+                                candidate.address,
+                                UUID.fromString(IAP2_IPHONE_UUID),
+                                RFCOMM_CONNECT_TIMEOUT_MILLIS,
+                            )
+                            peer = candidate
+                            break
+                        } catch (error: Exception) {
+                            lastError = error
+                            debugLog(
+                                "wireless bootstrap RFCOMM ${candidate.name} unavailable: ${error.message}",
+                            )
+                            if (attempt < candidates.size - 1) runCatching { transport.close() }
+                        }
+                    }
+                    connected ?: throw (
+                        lastError ?: IOException(
+                            "No paired phone accepted the iAP2 bootstrap connection",
+                        )
+                    )
+                } else {
+                    val socket = standardDevice!!.createRfcommSocketToServiceRecord(
+                        UUID.fromString(IAP2_IPHONE_UUID),
+                    ).also { bluetoothSocket = it }
+                    connectBluetoothSocket(socket, peer.address)
+                    BluetoothRfcommDuplexStream(socket)
+                }.also { bluetoothStream = it }
+
+                val channel = Iap2Session.openWireless(
+                    stream,
+                    traceContext = "wireless-bootstrap-rfcomm",
+                    onTrace = ::debugLog,
+                    traceFrames = config.detailedTransportLogs,
+                ).also { csm = it }
+                val bootstrapSsid = config.manualHotspotSsid ?: "Okavango-Bootstrap"
+                val bootstrapIdentification = config.identification.copy(
+                    wireless = Iap2WirelessIdentification(hostBluetoothMac, bootstrapSsid),
+                )
+                val bootstrapEndpoint = Iap2WirelessCarPlayEndpoint(
+                    ssid = bootstrapSsid,
+                    passphrase = "bootstrap-only",
+                    channel = 0,
+                    security = Iap2WirelessSecurity.WPA_WPA2,
+                    ipAddresses = listOf("127.0.0.1"),
+                    airPlayPort = 7000,
+                    deviceIdentifier = airPlayConfig.deviceId,
+                    publicKey = identity.publicKeyHex,
+                    sourceVersion = airPlayConfig.sourceVersion,
+                )
+                val result = Iap2WirelessControlClient(
+                    session = channel,
+                    mfi = Iap2MfiAuthenticationClient(mfi),
+                ).run(
+                    identification = bootstrapIdentification,
+                    endpoint = bootstrapEndpoint,
+                    timeoutMillis = controlLoopTimeoutMillis(),
+                    onProgress = ::debugLog,
+                    bootstrapOnly = true,
+                )
+                check(result.terminal == Iap2WirelessControlTerminal.BOOTSTRAP_COMPLETE) {
+                    "Bootstrap-only control ended at ${result.stage}"
+                }
+                debugLog("wireless iAP2 bootstrap-only complete before hotspot/VPN/0x5703")
+                closeWirelessStack()
+                onStatus(CarPlayStatus.BootstrapComplete)
+                return
+            }
+
             val hotspotInfo = startWirelessHotspot(generation)
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
@@ -1230,12 +1312,20 @@ class CarPlayController(
                     debugLog(message)
                     if (message == START_SESSION_PROGRESS) armWirelessFirstTcpWatchdog(generation)
                 },
+                bootstrapOnly = config.wirelessBootstrapOnly,
             )
             if (isStaleWirelessRun(generation)) {
                 closeWirelessStack()
                 return
             }
             when (result.terminal) {
+                Iap2WirelessControlTerminal.BOOTSTRAP_COMPLETE -> {
+                    debugLog(
+                        "wireless iAP2 bootstrap-only complete stage=${result.stage}; closing before 0x5703",
+                    )
+                    closeWirelessStack()
+                    onStatus(CarPlayStatus.ControlEnded)
+                }
                 Iap2WirelessControlTerminal.CHANNEL_CLOSED -> {
                     debugLog(
                         "wireless RFCOMM EOF: iap2State=${result.stage} " +
@@ -1329,6 +1419,8 @@ class CarPlayController(
                     )
                     if (closed || generation != wirelessGeneration.get()) return@execute
                     when (result.terminal) {
+                        Iap2WirelessControlTerminal.BOOTSTRAP_COMPLETE ->
+                            onStatus(CarPlayStatus.ControlEnded)
                         Iap2WirelessControlTerminal.TIMED_OUT ->
                             onStatus(CarPlayStatus.ControlEnded)
                         Iap2WirelessControlTerminal.CHANNEL_CLOSED ->
@@ -2387,6 +2479,8 @@ class CarPlayController(
             "STEP iap2/wired: wired iAP2 control loop running"
         CarPlayStatus.ControlEnded ->
             "STEP control/end: the control window ended"
+        CarPlayStatus.BootstrapComplete ->
+            "STEP iap2/bootstrap: identification, MFi and subscriptions completed"
         is CarPlayStatus.Failed ->
             "ERROR $message"
     }

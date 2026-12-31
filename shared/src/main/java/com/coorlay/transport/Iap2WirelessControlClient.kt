@@ -28,6 +28,7 @@ class Iap2WirelessControlClient(
         vehicleStatusProvider: VehicleStatusProvider? = null,
         locationRequest: Iap2LocationRequest? = null,
         continueLocationRequest: Boolean = false,
+        bootstrapOnly: Boolean = false,
         onReady: () -> Unit = {},
         onIncoming: (Iap2Frame) -> Unit = {},
         onProgress: (String) -> Unit = {},
@@ -62,6 +63,20 @@ class Iap2WirelessControlClient(
         stage = Iap2WirelessControlStage.SUBSCRIBED
         onProgress("iap2 subscriptions sent")
         onReady()
+
+        if (bootstrapOnly) {
+            onProgress("iap2 bootstrap-only accepted; Wi-Fi exchange disabled")
+            return Iap2WirelessControlResult(
+                Iap2WirelessControlTerminal.BOOTSTRAP_COMPLETE,
+                Iap2WirelessControlStage.SUBSCRIBED,
+                0,
+                0,
+                0,
+                false,
+                0,
+                false,
+            )
+        }
 
         var forwardedFrames = 0
         var wifiConfigurationsSent = 0
@@ -345,7 +360,7 @@ enum class Iap2WirelessControlStage {
     POST_TRANSPORT_WIFI_CONFIG_SENT,
 }
 
-enum class Iap2WirelessControlTerminal { CHANNEL_CLOSED, TIMED_OUT }
+enum class Iap2WirelessControlTerminal { CHANNEL_CLOSED, TIMED_OUT, BOOTSTRAP_COMPLETE }
 
 /** End state of the control loop only; it is not evidence of a live Wi-Fi or AirPlay session. */
 data class Iap2WirelessControlResult(

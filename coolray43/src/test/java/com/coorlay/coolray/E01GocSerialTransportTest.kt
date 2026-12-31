@@ -83,6 +83,10 @@ class E01GocSerialTransportTest {
         )
         stream.send(byteArrayOf(1, 2, 3))
         assertEquals(1, gateway.connectCount)
+        assertEquals(
+            UUID.fromString(E01GocSerialCompatibility.IAP2_UUID),
+            gateway.lastUuid,
+        )
         assertEquals(1, gateway.sendCount)
         assertArrayEquals(byteArrayOf(1, 2, 3), gateway.lastSent)
         stream.close()
@@ -134,9 +138,16 @@ class E01GocSerialTransportTest {
         var disconnectCount = 0
         var closeCount = 0
         var lastSent: ByteArray? = null
+        var lastUuid: UUID? = null
 
-        override fun connect(address: String, framing: E01SppFraming, timeoutMillis: Long) {
+        override fun connect(
+            address: String,
+            uuid: UUID,
+            framing: E01SppFraming,
+            timeoutMillis: Long,
+        ) {
             connectCount++
+            lastUuid = uuid
             if (failConnect) throw java.io.IOException("mock connect failure")
         }
 
