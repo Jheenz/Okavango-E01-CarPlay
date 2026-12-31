@@ -200,10 +200,14 @@ object OkavangoFactoryBluetooth {
         val enabled = transactBoolean(settings, SETTINGS_DESCRIPTOR, 18)
         val state = transactInt(settings, SETTINGS_DESCRIPTOR, 19)
         val paired = readPairedDevices(settings)
-        val hfpAddress = hfp?.let { binder ->
+        val hfpAddress = hfp?.takeIf {
+            transactBoolean(it, HFP_DESCRIPTOR, 5)
+        }?.let { binder ->
             transactString(binder, HFP_DESCRIPTOR, 6).let(::normalizeAddressOrNull)
         }
-        val a2dpAddress = a2dp?.let { binder ->
+        val a2dpAddress = a2dp?.takeIf {
+            transactBoolean(it, A2DP_DESCRIPTOR, 5)
+        }?.let { binder ->
             transactString(binder, A2DP_DESCRIPTOR, 6).let(::normalizeAddressOrNull)
         }
         return Snapshot(local, localName, enabled, state, paired, hfpAddress, a2dpAddress, spp)

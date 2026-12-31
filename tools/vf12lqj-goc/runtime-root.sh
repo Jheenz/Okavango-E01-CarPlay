@@ -31,7 +31,20 @@ case "$1" in
         ;;
     restore)
         [ -d "$WORK" ] || exit 0
-        echo release >"$WORK/restore" || exit 7
+        supervisor=
+        if [ -r "$WORK/supervisor.pid" ]; then
+            supervisor=$(cat "$WORK/supervisor.pid" 2>/dev/null)
+        fi
+        if [ -n "$supervisor" ] && kill -0 "$supervisor" 2>/dev/null; then
+            echo release >"$WORK/restore" || exit 7
+        elif [ -x "$WORK/supervise_gocsdk.sh" ]; then
+            GOC_WORK="$WORK" \
+                GOC_CANDIDATE="$WORK/gocsdk" \
+                GOC_SOCKET_GID="$APP_GID" \
+                "$WORK/supervise_gocsdk.sh" recover
+        else
+            start gocsdk
+        fi
         ;;
     *)
         exit 64

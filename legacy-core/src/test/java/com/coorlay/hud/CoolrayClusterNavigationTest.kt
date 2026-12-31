@@ -19,8 +19,7 @@ class CoolrayClusterNavigationTest {
         assertEquals(0, CoolrayClusterNavigation.amapIcon(0))
     }
 
-    @Test fun streetTypesAreShortenedForTheClusterLine() {
-        assertEquals("ул. Ленина", CoolrayClusterNavigation.shortRoad(" улица Ленина "))
-        assertEquals("Кутузовский пр-т", CoolrayClusterNavigation.shortRoad("Кутузовский проспект"))
+    @Test fun streetNamesAreTrimmedForTheClusterLine() {
+        assertEquals("Oxford Street", CoolrayClusterNavigation.shortRoad(" Oxford Street "))
     }
 }

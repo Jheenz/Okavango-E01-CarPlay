@@ -41,7 +41,7 @@ class BoundedAction<T>(
         require(timeoutMillis > 0)
         cancel()
         if (!inFlight.compareAndSet(false, true)) {
-            callback(failure(tr("предыдущий запрос ещё выполняется", "the previous request is still running")))
+            callback(failure("the previous request is still running"))
             return
         }
         val run = generation
@@ -53,7 +53,7 @@ class BoundedAction<T>(
         }
         val timedOut = Runnable {
             emit("$label attempt=$run timed out after ${timeoutMillis}ms; late reply ignored")
-            finish(failure(tr("служба не ответила за ${timeoutMillis} мс", "the service did not answer within ${timeoutMillis} ms")))
+            finish(failure("the service did not answer within ${timeoutMillis} ms"))
         }
         timeout = timedOut
         handler.postDelayed(timedOut, timeoutMillis)
@@ -102,7 +102,7 @@ object BluetoothActivation {
                 "android.permission.$permission", context.packageName) == PackageManager.PERMISSION_GRANTED))
         }
         val adapter = BluetoothAdapter.getDefaultAdapter()
-            ?: return BluetoothEnableResult(false, tr("стандартный адаптер Android отсутствует", "there is no standard Android adapter"))
+            ?: return BluetoothEnableResult(false, "there is no standard Android adapter")
         describeBinders(adapter, report)
         val state = adapter.state
         report("BT ENABLE state before request=$state")
@@ -117,7 +117,7 @@ object BluetoothActivation {
         report("BT ENABLE Android enable returned=$accepted elapsed=${SystemClock.uptimeMillis() - begin}ms")
         describeBinders(adapter, report)
         describeServices(context, report)
-        return BluetoothEnableResult(accepted, if (accepted) null else tr("Android отклонил прямое включение Bluetooth", "Android rejected turning Bluetooth on directly"))
+        return BluetoothEnableResult(accepted, if (accepted) null else "Android rejected turning Bluetooth on directly")
     }
 
     private fun describeBinders(adapter: BluetoothAdapter, report: (String) -> Unit) {

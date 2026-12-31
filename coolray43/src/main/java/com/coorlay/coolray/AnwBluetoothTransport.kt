@@ -106,7 +106,7 @@ internal class AnwBluetoothTransport private constructor(
                 val address = normalizeAddress(rawAddress)
                 if (!MAC.matches(address)) null else {
                     nativeAddresses[address.uppercase(java.util.Locale.US)] = rawAddress
-                    WirelessBluetoothPeer(address, names[i] ?: tr("Bluetooth-устройство", "Bluetooth device"))
+                    WirelessBluetoothPeer(address, names[i] ?: "Bluetooth device")
                 }
             }
         }
@@ -120,7 +120,7 @@ internal class AnwBluetoothTransport private constructor(
         check(stream.get() == null) { "ANW socket already open" }
         call("descriptor") { check(remote.interfaceDescriptor == DESCRIPTOR) { "Unexpected ANW descriptor" } }
         val power = call("power status") { transact(3) { it.readInt() } }
-        check(power == 1) { tr("Штатный Bluetooth ANW выключен (power=$power)", "The built-in ANW Bluetooth is off (power=$power)") }
+        check(power == 1) { "The built-in ANW Bluetooth is off (power=$power)" }
         val ready = call("socket status") { transact(233) { it.readInt() != 0 } }
         if (!ready) {
             val result = call("SocketInit") { transact(222) { it.readInt() } }
@@ -399,7 +399,7 @@ internal class AnwBluetoothTransport private constructor(
         internal fun awaitIdle() {
             val deadline = System.nanoTime() + 1_000_000_000L
             while (CALL_PENDING.get() > 0 && System.nanoTime() < deadline) Thread.sleep(10)
-            check(CALL_PENDING.get() == 0) { tr("Предыдущий вызов ANW ещё выполняется; повторите подключение позже", "The previous ANW call is still running; connect again later") }
+            check(CALL_PENDING.get() == 0) { "The previous ANW call is still running; connect again later" }
         }
 
         internal fun forTest(remote: IBinder, report: (String) -> Unit = {}, sdkLog: Boolean = false): AnwBluetoothTransport {

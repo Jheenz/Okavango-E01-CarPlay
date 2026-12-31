@@ -215,7 +215,7 @@ object DiagnosticLogExporter {
     }
 
     fun save(context: Context, directory: File, bluetooth: BluetoothSnapshot?): File {
-        require(directory.isDirectory) { tr("Папка не существует", "The folder does not exist") + ": ${directory.absolutePath}" }
+        require(directory.isDirectory) { "The folder does not exist" + ": ${directory.absolutePath}" }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
         val destination = File(directory, "carplay-$stamp.txt")
         try {

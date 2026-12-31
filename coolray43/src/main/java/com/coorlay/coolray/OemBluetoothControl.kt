@@ -235,7 +235,7 @@ object OemBluetoothControl {
 
     private fun execute(timeoutMs: Long, cancelled: () -> Boolean, report: (String) -> Unit, enable: Boolean = true,
         obtainManager: (Call) -> IBinder): Result {
-        if (!busy.compareAndSet(false, true)) return Result(error = tr("Предыдущий OEM Binder-вызов ещё выполняется", "The previous OEM Binder call is still running"))
+        if (!busy.compareAndSet(false, true)) return Result(error = "The previous OEM Binder call is still running")
         val call = Call(nowMillis() + timeoutMs, cancelled)
         var submitted = false
         try {
@@ -270,9 +270,9 @@ object OemBluetoothControl {
         val stage = call.stage.get()
         reportFailure(report, stage, error)
         val message = when (error) {
-            is java.util.concurrent.TimeoutException -> tr("Таймаут OEM Bluetooth на этапе $stage", "OEM Bluetooth timeout at step $stage")
-            is InterruptedException -> tr("Запрос OEM Bluetooth отменён", "OEM Bluetooth request cancelled")
-            else -> tr("Ошибка OEM Bluetooth на этапе $stage", "OEM Bluetooth error at step $stage") + ": ${error.javaClass.simpleName}"
+            is java.util.concurrent.TimeoutException -> "OEM Bluetooth timeout at step $stage"
+            is InterruptedException -> "OEM Bluetooth request cancelled"
+            else -> "OEM Bluetooth error at step $stage" + ": ${error.javaClass.simpleName}"
         }
         return call.result.get().copy(error = message).also { call.result.set(it) }
     }
@@ -283,6 +283,7 @@ object OemBluetoothControl {
             check(manager.interfaceDescriptor == NF_COMMAND_DESCRIPTOR) { "Unexpected Nforetek Bluetooth descriptor" }
             android.util.Log.i("coorlay-bt", "Nf descriptor confirmed; enable=$enable")
             var previous: Result? = null
+            var refusedAt: Long? = null
             while (true) {
                 call.check()
                 val enabled = transact(manager, NF_COMMAND_DESCRIPTOR, NF_IS_ENABLED) { it.readInt() != 0 }
@@ -304,9 +305,17 @@ object OemBluetoothControl {
                 call.result.set(call.result.get().copy(enableAccepted = accepted))
                 report("OEM BT Nf ${if (enable) "enable" else "disable"} accepted=$accepted")
                 if (!accepted) {
-                    call.result.set(call.result.get().copy(error =
-                        tr("Nforetek отклонил управление Bluetooth", "Nforetek refused Bluetooth control")))
-                    return
+                    val now = System.currentTimeMillis()
+                    if (refusedAt == null) refusedAt = now
+                    if (now - refusedAt!! >= 5_000L) {
+                        call.result.set(call.result.get().copy(error =
+                            "Nforetek refused Bluetooth control"))
+                        return
+                    }
+                    call.stage.set("Nf retry after refused transition")
+                    Thread.sleep(500)
+                    call.result.set(call.result.get().copy(enableAccepted = null))
+                    continue
                 }
                 call.stage.set(if (enable) "wait for Nf ON" else "wait for Nf OFF")
                 Thread.sleep(200)
@@ -363,8 +372,8 @@ object OemBluetoothControl {
                     report("OEM BT ${if (enable) "enable" else "disable"} accepted=$accepted; waiting for state=${if (enable) STATE_ON else STATE_OFF}")
                     if (!accepted) {
                         call.result.set(call.result.get().copy(error = if (enable)
-                            tr("Штатный сервис отклонил включение Bluetooth", "The built-in service refused to turn Bluetooth on")
-                            else tr("Штатный сервис отклонил выключение Bluetooth (звонок?)", "The built-in service refused to turn Bluetooth off (a call?)")))
+                            "The built-in service refused to turn Bluetooth on"
+                            else "The built-in service refused to turn Bluetooth off (a call?)"))
                         return
                     }
                 }

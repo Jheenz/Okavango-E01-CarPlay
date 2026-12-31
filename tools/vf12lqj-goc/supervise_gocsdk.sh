@@ -432,6 +432,9 @@ run_test()
 }
 
 case "${1:-check}" in
+    recover)
+        restore_stock
+        ;;
     check)
         preflight
         ;;

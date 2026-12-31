@@ -45,7 +45,7 @@ class DiagnosticLogExporterTest {
     }
 
     @Test fun quickCheckSkipsOrdinaryLinesButNotSecrets() {
-        assertFalse(DiagnosticLogExporter.mightHoldSecret("20:16:17.011 Сохранение лога: /mnt/udisk2 cafe 10:20:30"))
+        assertFalse(DiagnosticLogExporter.mightHoldSecret("20:16:17.011 Saving log: /mnt/udisk2 cafe 10:20:30"))
         assertFalse(DiagnosticLogExporter.mightHoldSecret("20:05:34.826 WLAN wlan0 rx=155pk/178KB err=0 drop=0"))
         assertTrue(DiagnosticLogExporter.mightHoldSecret("peer AA:bb:01:02:03:0f joined"))
         assertTrue(DiagnosticLogExporter.mightHoldSecret("key " + "a1".repeat(16)))

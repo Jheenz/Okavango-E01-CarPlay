@@ -173,7 +173,9 @@ class E01GocSppTransport private constructor(
             if (selectedMarker != null && !selectedMarker.delete()) {
                 throw IOException("Could not consume E01 GOC activation marker")
             }
-            if (E01GocLifecycle.packaged()) E01GocLifecycle.start(context)
+            if (E01GocLifecycle.packaged() && !E01GocLifecycle.socketReady()) {
+                E01GocLifecycle.start(context)
+            }
             return E01GocSppTransport(
                 context = context,
                 socketFactory = ::AndroidE01GocSppSocket,

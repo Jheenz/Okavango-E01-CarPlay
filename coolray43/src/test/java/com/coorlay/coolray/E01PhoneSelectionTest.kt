@@ -3,6 +3,7 @@ package com.coorlay.coolray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import android.bluetooth.BluetoothAdapter
 
 class E01PhoneSelectionTest {
     private val dock = PairedPhone("60:83:73:2F:DF:03", "Dock’s iPhone")
@@ -61,6 +62,40 @@ class E01PhoneSelectionTest {
                 emptySet(),
                 preferredAddress = null,
                 chosenAddress = audio.address,
+            ),
+        )
+    }
+
+    @Test fun pairedIphoneIsInsufficientForWirelessStart() {
+        assertNull(
+            selectAutomaticWirelessPhone(
+                listOf(dock),
+                emptySet(),
+                preferredAddress = dock.address,
+                chosenAddress = dock.address,
+            ),
+        )
+        assertEquals(
+            false,
+            hasConnectedCompatibleIphone(
+                BluetoothSnapshot(
+                    BluetoothAdapter.STATE_ON,
+                    phones = listOf(dock),
+                    connected = emptySet(),
+                ),
+            ),
+        )
+    }
+
+    @Test fun connectedFactoryIphoneAllowsWirelessStart() {
+        assertEquals(
+            true,
+            hasConnectedCompatibleIphone(
+                BluetoothSnapshot(
+                    BluetoothAdapter.STATE_ON,
+                    phones = listOf(dock),
+                    connected = setOf(dock.address),
+                ),
             ),
         )
     }

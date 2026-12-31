@@ -32,11 +32,11 @@ class BluetoothEnableTest : InstrumentationTestCase() {
         try {
             assertTrue(done.await(2, TimeUnit.SECONDS))
             assertNull(result?.accepted)
-            assertTrue(result?.error.orEmpty().contains(tr("не ответила", "did not answer")))
+            assertTrue(result?.error.orEmpty().contains("did not answer"))
             instrumentation.runOnMainSync {
                 enabler!!.start(100) {
                     assertNull(it.accepted)
-                    assertTrue(it.error.orEmpty().contains(tr("ещё выполняется", "still running")))
+                    assertTrue(it.error.orEmpty().contains("still running"))
                 }
             }
             assertEquals(1, requests.get())

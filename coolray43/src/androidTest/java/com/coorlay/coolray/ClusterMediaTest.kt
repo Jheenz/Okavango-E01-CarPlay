@@ -20,12 +20,12 @@ class ClusterMediaTest : AndroidTestCase() {
         try {
             Thread.sleep(500)
             dump(relay)
-            media.update(CarPlayNowPlaying(title = "Кино", artist = "Группа крови", album = "Группа крови",
+            media.update(CarPlayNowPlaying(title = "Cinema", artist = "Blood Type", album = "Blood Type",
                 durationMillis = 284_000, elapsedMillis = 10_000, playing = true))
             Thread.sleep(300)
             assertEquals(listOf(
                 "source 6",
-                "info 0 Кино|Группа крови|Группа крови|carplay1&&&http:none 6",
+                "info 0 Cinema|Blood Type|Blood Type|carplay1&&&http:none 6",
                 "status 1 6",
             ), dump(relay))
 
@@ -36,25 +36,25 @@ class ClusterMediaTest : AndroidTestCase() {
             assertTrue(progress.single(), progress.single().matches(Regex("progress 1\\d{4} 284000 null")))
 
             // The elapsed time alone changes nothing on the cluster but the progress.
-            media.update(CarPlayNowPlaying(title = "Кино", artist = "Группа крови", album = "Группа крови",
+            media.update(CarPlayNowPlaying(title = "Cinema", artist = "Blood Type", album = "Blood Type",
                 durationMillis = 284_000, elapsedMillis = 10_500, playing = true))
-            media.update(CarPlayNowPlaying(title = "Кукушка", artist = "Кино", album = null,
+            media.update(CarPlayNowPlaying(title = "Cuckoo", artist = "Cinema", album = null,
                 durationMillis = 400_000, elapsedMillis = 0, playing = true))
-            media.update(CarPlayNowPlaying(title = "Кукушка", artist = "Кино", album = null,
+            media.update(CarPlayNowPlaying(title = "Cuckoo", artist = "Cinema", album = null,
                 durationMillis = 400_000, elapsedMillis = 0, playing = false))
             Thread.sleep(300)
             // A new track restates the play status, which the cluster may reset with the track.
-            assertEquals(listOf("info 0 Кукушка| |Кино|carplay2&&&http:none 6", "status 1 6", "status 0 6"), dump(relay))
+            assertEquals(listOf("info 0 Cuckoo| |Cinema|carplay2&&&http:none 6", "status 1 6", "status 0 6"), dump(relay))
 
             // MODE to the radio: the radio owns the cluster, CarPlay announces itself again when it plays.
             yielded = true
-            media.update(CarPlayNowPlaying(title = "Кукушка", artist = "Кино", playing = true))
+            media.update(CarPlayNowPlaying(title = "Cuckoo", artist = "Cinema", playing = true))
             Thread.sleep(300)
             assertEquals(emptyList<String>(), dump(relay))
             yielded = false
             media.tick()
             Thread.sleep(300)
-            assertEquals(listOf("source 6", "info 0 Кукушка| |Кино|carplay3&&&http:none 6", "status 1 6"), dump(relay))
+            assertEquals(listOf("source 6", "info 0 Cuckoo| |Cinema|carplay3&&&http:none 6", "status 1 6"), dump(relay))
         } finally {
             media.close()
         }

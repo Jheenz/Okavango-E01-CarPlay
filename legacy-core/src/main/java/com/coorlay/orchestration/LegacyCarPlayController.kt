@@ -148,9 +148,9 @@ class CarPlayController(
     listener: AirPlaySessionListener,
     private val media: AirPlayMediaHandler,
     reportStatus: (CarPlayStatus) -> Unit,
-    private val loadPairRecord: () -> LockdownPairRecord? = { null },
-    private val savePairRecord: (LockdownPairRecord) -> Unit = {},
-    private val clearPairRecord: () -> Unit = {},
+    private val loadPairRecord: (String) -> LockdownPairRecord? = { null },
+    private val savePairRecord: (String, LockdownPairRecord) -> Unit = { _, _ -> },
+    private val clearPairRecord: (String) -> Unit = {},
     private val locationProvider: Iap2LocationProvider? = null,
     private val vehicleStatusProvider: com.coorlay.transport.VehicleStatusProvider? = null,
     private val wirelessBluetoothFactory: (() -> WirelessBluetoothTransport)? = null,
@@ -1214,10 +1214,8 @@ class CarPlayController(
                             if (attempt >= MDNS_BIND_ATTEMPTS || isStaleWirelessRun(generation)) {
                                 // uid 1020 is the system mdnsd, started for any app that opens Android NSD.
                                 throw IOException(
-                                    if (holders.any { it.endsWith("uid=1020") }) tr("UDP $MDNS_PORT занят системной службой mdnsd; перезапустите магнитолу",
-                                        "UDP $MDNS_PORT is held by the system mdnsd service; restart the head unit")
-                                    else tr("UDP $MDNS_PORT занят приложением ${packages.ifEmpty { "?" }}; перезапустите магнитолу",
-                                        "UDP $MDNS_PORT is held by the app ${packages.ifEmpty { "?" }}; restart the head unit"),
+                                    if (holders.any { it.endsWith("uid=1020") }) "UDP $MDNS_PORT is held by the system mdnsd service; restart the head unit"
+                                    else "UDP $MDNS_PORT is held by the app ${packages.ifEmpty { "?" }}; restart the head unit",
                                     error,
                                 )
                             }
@@ -1906,8 +1904,13 @@ class CarPlayController(
             this.mux = mux
             debugLog("wired USBMUX host opened")
             val pairingClient = LockdownPairingClient(mux)
-            val savedPairRecord = loadPairRecord()
-            var pairRecord = savedPairRecord ?: pairNewRecord(pairingClient)
+            val deviceFingerprint = pairingClient.deviceFingerprint(
+                config.label,
+                isCancelled = { closed },
+            )
+            debugLog("wired Lockdown device record=$deviceFingerprint")
+            val savedPairRecord = loadPairRecord(deviceFingerprint)
+            var pairRecord = savedPairRecord ?: pairNewRecord(pairingClient, deviceFingerprint)
             debugLog(
                 if (savedPairRecord != null) {
                     "wired using saved Lockdown pair record"
@@ -1923,8 +1926,8 @@ class CarPlayController(
                 val rejection = rejectedPairRecordError(error)
                 if (savedPairRecord == null || rejection == null) throw error
                 debugLog("saved Lockdown pair record rejected by Lockdown error=$rejection; clearing and pairing again")
-                clearPairRecord()
-                pairRecord = pairNewRecord(pairingClient)
+                clearPairRecord(deviceFingerprint)
+                pairRecord = pairNewRecord(pairingClient, deviceFingerprint)
                 carKitClient.open(pairRecord, config.label)
             }
             debugLog("wired com.apple.carkit.service stream opened")
@@ -1988,7 +1991,10 @@ class CarPlayController(
     }
 
     /** Only a new pairing can make the iPhone ask «Trust»; a saved record connects without a question. */
-    private fun pairNewRecord(client: LockdownPairingClient): LockdownPairRecord {
+    private fun pairNewRecord(
+        client: LockdownPairingClient,
+        deviceFingerprint: String,
+    ): LockdownPairRecord {
         onStatus(CarPlayStatus.Pairing)
         return client.pair(
             label = config.label,
@@ -1996,7 +2002,7 @@ class CarPlayController(
             systemBuid = systemBuid,
             totalTimeoutMillis = PAIR_TIMEOUT_MILLIS,
             isCancelled = { closed },
-        ).pairRecord.also(savePairRecord)
+        ).pairRecord.also { savePairRecord(deviceFingerprint, it) }
     }
 
     private fun rejectedPairRecordError(error: Throwable): String? {

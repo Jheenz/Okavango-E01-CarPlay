@@ -181,7 +181,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
         // Actions sit in the header: on the head unit the OEM climate/app bar covers the screen's
         // bottom edge, where a footer row was hidden.
         header.addView(footer, LinearLayout.LayoutParams(-2, -2))
-        header.addView(button(tr("<  Назад", "<  Back")) { goBack() }.apply { setSingleLine(true) },
+        header.addView(button("<  Back") { goBack() }.apply { setSingleLine(true) },
             LinearLayout.LayoutParams(-2, dp(54)).apply { leftMargin = dp(10) })
         column.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
         column.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -488,7 +488,7 @@ internal class CoorlayPanel(private val activity: Activity, title: String, subti
     }
     /** One option of a single choice (e.g. which iPhone); [selected] marks the current one. */
     fun choice(parent: LinearLayout, title: String, description: String, selected: Boolean,
-        markText: String = tr("✓  Выбран", "✓  Selected"), action: () -> Unit): View {
+        markText: String = "✓  Selected", action: () -> Unit): View {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(14)); minimumHeight = dp(64)

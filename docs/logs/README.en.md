@@ -1,7 +1,5 @@
 # How to save coorlay logs
 
-[Русский](README.md) · **English**
-
 For coorlay 1.0.4. Do this while parked.
 
 1. **Open Settings → Diagnostics.**

@@ -21,11 +21,11 @@ data class BluetoothSnapshot(
     fun describe(): String = "Bluetooth $backend: " + when (state) {
         BluetoothAdapter.STATE_OFF -> "OFF (10)"
         BluetoothAdapter.STATE_TURNING_ON -> "TURNING_ON (11)"
-        BluetoothAdapter.STATE_ON -> "ON (12); " + tr("сопряжённых устройств", "paired devices") + ": ${phones.size}" +
-            (if (connected.isNotEmpty()) "; " + tr("подключено сейчас", "connected now") + ": ${connected.size}" else "")
+        BluetoothAdapter.STATE_ON -> "ON (12); " + "paired devices" + ": ${phones.size}" +
+            (if (connected.isNotEmpty()) "; " + "connected now" + ": ${connected.size}" else "")
         BluetoothAdapter.STATE_TURNING_OFF -> "TURNING_OFF (13)"
-        null -> tr("недоступен", "unavailable")
-        else -> tr("неизвестное состояние ($state)", "unknown state ($state)")
+        null -> "unavailable"
+        else -> "unknown state ($state)"
     } + (error?.let { "; $it" } ?: "")
 
     companion object {
@@ -33,12 +33,12 @@ data class BluetoothSnapshot(
         @android.annotation.SuppressLint("MissingPermission")
         fun read(): BluetoothSnapshot = try {
             val adapter = BluetoothAdapter.getDefaultAdapter()
-            if (adapter == null) BluetoothSnapshot(null, error = tr("нет стандартного адаптера", "no standard adapter"))
+            if (adapter == null) BluetoothSnapshot(null, error = "no standard adapter")
             else {
                 val state = adapter.state
                 if (state != BluetoothAdapter.STATE_ON) BluetoothSnapshot(state)
                 else BluetoothSnapshot(state, adapter.bondedDevices.map {
-                    PairedPhone(it.address, it.name ?: tr("Bluetooth-устройство", "Bluetooth device"))
+                    PairedPhone(it.address, it.name ?: "Bluetooth device")
                 }.sortedBy { it.label }, adapter.address, localName = adapter.name)
             }
         } catch (error: Exception) {
@@ -73,7 +73,7 @@ class BluetoothProbe(
             callback(snapshot)
         }
         val timedOut = Runnable {
-            finish(BluetoothSnapshot(null, error = tr("служба Android не ответила за ${timeoutMillis / 1000} с", "the Android service did not answer within ${timeoutMillis / 1000} s")))
+            finish(BluetoothSnapshot(null, error = "the Android service did not answer within ${timeoutMillis / 1000} s"))
         }
         timeout = timedOut
         handler.postDelayed(timedOut, timeoutMillis)

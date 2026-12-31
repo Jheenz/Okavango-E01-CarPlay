@@ -13,14 +13,14 @@ object OemSoftApConfiguration {
     fun applyStationLimit(configuration: Any): Int? = try {
         configuration.javaClass.getField("maxNumSta").apply {
             setInt(configuration, STATION_LIMIT)
-            check(getInt(configuration) == STATION_LIMIT) { tr("Не удалось задать лимит клиентов точки Neusoft", "Could not set the Neusoft hotspot client limit") }
+            check(getInt(configuration) == STATION_LIMIT) { "Could not set the Neusoft hotspot client limit" }
         }
         STATION_LIMIT
     } catch (_: NoSuchFieldException) { null }
 
     fun verifyStationLimit(configuration: Any) {
         stationLimit(configuration)?.let {
-            check(it > 0) { tr("Android сохранил лимит клиентов точки Neusoft=$it; подключения будут отклонены", "Android saved Neusoft hotspot client limit=$it; connections will be refused") }
+            check(it > 0) { "Android saved Neusoft hotspot client limit=$it; connections will be refused" }
         }
     }
 }

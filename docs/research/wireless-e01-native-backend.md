@@ -917,7 +917,8 @@ The home screen's former Settings and Exit cards are replaced with a live
 Bluetooth/iPhone/hotspot status card and Auto Connect, Fullscreen and Display
 Zoom controls. These controls share the existing preference keys and zoom
 reconnect behavior. The displayed package version comes from the installed
-APK (`versionName` and `versionCode`) rather than a static UI string.
+APK's user-facing `versionName`; the internal Android `versionCode` is not
+shown.
 
 The first parked run of the targeted PTY implementation measured:
 
@@ -944,9 +945,20 @@ offline. APK readback confirms:
 - packaged supervisor and root wrapper;
 - approved offline MFi material.
 
-Standalone operation remains physically unverified. Before it can be claimed,
-parked validation must prove APK-only startup from the E01, automatic phone
-selection, immediate restoration after Wi-Fi handoff, repeated sessions and
-reboot recovery without `adb`, markers or external preparation. The remaining
-firmware dependency is the OEM ExtraUtils maintenance service; no generic root
-shell, security bypass or `/system` replacement is part of the design.
+## Power-loss reconciliation
+
+Startup and resume now reconcile the live reserved socket, supervisor PID,
+state file, restoration obligation and app-owned hotspot state before another
+wireless attempt. A stale `READY` without `/dev/socket/goc_spp` is ignored. A
+candidate with no live supervisor is restored through the fixed OEM operation;
+the supervisor's `recover` mode kills only the staged candidate and restarts
+the stock init service. Duplicate preparation requests share one completion
+queue so a Wireless press during background preparation continues from the
+same instance.
+
+Standalone APK-only startup, automatic phone selection and immediate stock
+restoration after Wi-Fi handoff have been physically verified. Repeated
+ignition, short-standby and cold-boot recovery remain pending physical
+validation. The remaining firmware dependency is the OEM ExtraUtils maintenance
+service; no generic root shell, security bypass or `/system` replacement is part
+of the design.

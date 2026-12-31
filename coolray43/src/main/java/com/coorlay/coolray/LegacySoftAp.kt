@@ -12,9 +12,9 @@ import java.util.Collections
 
 class HotspotSettings(val ssid: String, val credential: String) {
     fun validate() {
-        require(ssid.isNotBlank() && ssid.none { it.isISOControl() } && ssid.toByteArray(Charsets.UTF_8).size <= 32) { tr("SSID должен содержать от 1 до 32 байт UTF-8 без управляющих символов", "The SSID must be 1 to 32 UTF-8 bytes without control characters") }
+        require(ssid.isNotBlank() && ssid.none { it.isISOControl() } && ssid.toByteArray(Charsets.UTF_8).size <= 32) { "The SSID must be 1 to 32 UTF-8 bytes without control characters" }
         require(credential.length in 8..63 && credential.all { it.code in 33..126 }) {
-            tr("Пароль WPA2: 8–63 латинских символа/цифры, без пробелов", "WPA2 password: 8–63 Latin letters/digits, no spaces")
+            "WPA2 password: 8–63 Latin letters/digits, no spaces"
         }
     }
     override fun toString() = "SSID=$ssid; credential characters=${credential.length}"
@@ -80,11 +80,11 @@ object LegacySoftAp {
 
     @Suppress("DEPRECATION")
     fun verify(actual: WifiConfiguration?, settings: HotspotSettings): String {
-        check(actual != null) { tr("Android не вернул сохранённую конфигурацию точки", "Android did not return the saved hotspot configuration") }
-        check(actual.SSID?.let(ConnectionDiagnostics::unquote) == settings.ssid) { tr("Android сохранил другой SSID", "Android saved a different SSID") }
-        check(actual.allowedKeyManagement.get(WPA2_PSK) && actual.allowedKeyManagement.cardinality() == 1) { tr("Android сохранил другую защиту точки", "Android saved different hotspot security") }
+        check(actual != null) { "Android did not return the saved hotspot configuration" }
+        check(actual.SSID?.let(ConnectionDiagnostics::unquote) == settings.ssid) { "Android saved a different SSID" }
+        check(actual.allowedKeyManagement.get(WPA2_PSK) && actual.allowedKeyManagement.cardinality() == 1) { "Android saved different hotspot security" }
         val match = ConnectionDiagnostics.credentialCheck(actual.preSharedKey, settings.credential)
-        check(match != "MISMATCH") { tr("Android сохранил другой пароль точки", "Android saved a different hotspot password") }
+        check(match != "MISMATCH") { "Android saved a different hotspot password" }
         OemSoftApConfiguration.verifyStationLimit(actual)
         return match
     }
@@ -106,12 +106,10 @@ object LegacySoftAp {
     /** Reuse the hotspot configured by the driver without changing its network or power state. */
     fun factorySettings(context: Context): HotspotSettings {
         check(isEnabled(context) == true) {
-            tr("Включите штатную точку доступа в настройках магнитолы.",
-                "Turn on the factory hotspot in the head-unit settings.")
+            "Turn on the factory hotspot in the head-unit settings."
         }
         return checkNotNull(configuredFactorySettings(context)) {
-            tr("Прошивка не предоставила настройки WPA2 штатной точки доступа.",
-                "The firmware did not expose the factory hotspot's WPA2 settings.")
+            "The firmware did not expose the factory hotspot's WPA2 settings."
         }
     }
 
@@ -204,9 +202,9 @@ object LegacySoftAp {
         val getConfig = wifi.javaClass.getMethod("getWifiApConfiguration")
         val deadline = System.currentTimeMillis() + START_TIMEOUT_MILLIS
         fun active() {
-            if (cancelled()) throw InterruptedIOException(tr("Создание точки отменено", "Hotspot creation was cancelled"))
+            if (cancelled()) throw InterruptedIOException("Hotspot creation was cancelled")
             if (System.currentTimeMillis() >= deadline) {
-                throw IOException(tr("Точка доступа не стала готова вовремя", "The hotspot did not become operational in time"))
+                throw IOException("The hotspot did not become operational in time")
             }
         }
         fun state() = getState.invoke(wifi) as Int
@@ -218,7 +216,7 @@ object LegacySoftAp {
                 if (current != previous) { report("HOTSPOT state=$current target=$target"); previous = current }
                 if (current == target) return
                 if (current == SOFTAP_FAILED && target == SOFTAP_ENABLED) {
-                    throw IOException(tr("Драйвер сообщил WIFI_AP_STATE_FAILED", "The driver reported WIFI_AP_STATE_FAILED"))
+                    throw IOException("The driver reported WIFI_AP_STATE_FAILED")
                 }
                 Thread.sleep(200)
             }
@@ -229,11 +227,14 @@ object LegacySoftAp {
                 val ready = runCatching {
                     Collections.list(NetworkInterface.getNetworkInterfaces()).any { iface ->
                         iface.isUp && !iface.isLoopback &&
-                            (iface.name == "ap0" || iface.name.startsWith("ap") || iface.name.startsWith("wlan")) &&
+                            iface.name == "ap0" &&
                             Collections.list(iface.inetAddresses).any { it is Inet4Address }
                     }
                 }.getOrDefault(false)
-                if (ready) return
+                if (ready) {
+                    report("HOTSPOT operational interface=ap0 with IPv4")
+                    return
+                }
                 Thread.sleep(200)
             }
         }
@@ -249,7 +250,7 @@ object LegacySoftAp {
         report("HOTSPOT Neusoft maxNumSta=" + (OemSoftApConfiguration.stationLimit(config) ?: "field unavailable on this Android"))
         if (initialState != SOFTAP_DISABLED) {
             active()
-            check(setEnabled.invoke(wifi, null, false) != false) { tr("Android отклонил остановку прежней точки", "Android refused to stop the previous hotspot") }
+            check(setEnabled.invoke(wifi, null, false) != false) { "Android refused to stop the previous hotspot" }
             awaitState(SOFTAP_DISABLED)
         }
         val restoreWifi = wifi.isWifiEnabled
@@ -262,7 +263,7 @@ object LegacySoftAp {
         active()
         if (wifi.isWifiEnabled) {
             report("HOTSPOT disabling Wi-Fi client before SoftAP")
-            check(wifi.setWifiEnabled(false)) { tr("Android отклонил выключение Wi-Fi клиента", "Android refused to turn off Wi-Fi client mode") }
+            check(wifi.setWifiEnabled(false)) { "Android refused to turn off Wi-Fi client mode" }
             while (wifi.wifiState != WifiManager.WIFI_STATE_DISABLED) { active(); Thread.sleep(200) }
         }
         active()
@@ -270,11 +271,11 @@ object LegacySoftAp {
         val configuredMatches = runCatching { verify(configured, settings); true }.getOrDefault(false)
         if (!configuredMatches) {
             check(setConfig.invoke(wifi, config) != false) {
-                tr("Android отклонил конфигурацию точки", "Android rejected the hotspot configuration")
+                "Android rejected the hotspot configuration"
             }
         }
         active()
-        check(setEnabled.invoke(wifi, config, true) != false) { tr("Android отклонил запуск точки", "Android refused to start the hotspot") }
+        check(setEnabled.invoke(wifi, config, true) != false) { "Android refused to start the hotspot" }
         awaitState(SOFTAP_ENABLED)
         awaitOperational()
         active()
@@ -282,6 +283,6 @@ object LegacySoftAp {
         val match = verify(actual, settings)
         report("HOTSPOT readback Neusoft maxNumSta=" + (actual?.let(OemSoftApConfiguration::stationLimit) ?: "field unavailable on this Android"))
         report("HOTSPOT readback SSID=MATCH credential=$match security=WPA2-PSK state=ENABLED")
-        return HotspotResult(true, if (match == "unavailable") tr("Android скрывает пароль; подтвердите подключением iPhone", "Android hides the password; confirm by connecting the iPhone") else null)
+        return HotspotResult(true, if (match == "unavailable") "Android hides the password; confirm by connecting the iPhone" else null)
     }
 }

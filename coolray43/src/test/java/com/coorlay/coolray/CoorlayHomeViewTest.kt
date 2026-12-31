@@ -90,6 +90,7 @@ class CoorlayHomeViewTest {
             val wireless = buttons(home).singleOrNull { it.text == "Wireless connection" }
             if (BuildConfig.WIRELESS_ENABLED) {
                 assertNotNull(wireless)
+                assertTrue(wireless!!.left < connect.left)
                 wireless!!.performClick()
                 home.carPlayRunning(true)
                 assertEquals(View.GONE, wireless.visibility)

@@ -3,10 +3,11 @@
 Wired CarPlay for the Geely Okavango's factory E01 / Neusoft head unit
 with Android 5.1 or 5.1.1 (API 22) and ARMv7. The app appears as **CarPlay**.
 
-Version 1.0.1 uses the production package and signing key. A signed installation without MFi
+Version 1.1.0 is the current development release line. A signed installation without MFi
 provisioning can be used for launcher and settings checks. Wired sessions require
 approved accessory provisioning. See the [v1.0.0 release notes](docs/RELEASE-v1.0.0.md)
-for installation, validation and known limitations.
+for the previously published package. The unreleased v1.1.0 preparation notes are in
+[docs/RELEASE-v1.1.0.md](docs/RELEASE-v1.1.0.md).
 
 Build and provision the app using the [local build inputs guide](build-inputs/README.md).
 See the [E01 development notes](docs/OKAVANGO-DEVELOPMENT.md) for the vehicle

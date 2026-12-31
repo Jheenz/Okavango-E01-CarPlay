@@ -155,13 +155,6 @@ class CoolrayClusterNavigation(
             else -> 0
         }
 
-        private val ABBREVIATIONS = listOf(
-            "улица" to "ул.", "проспект" to "пр-т", "проезд" to "пр.", "переулок" to "пер.",
-            "шоссе" to "ш.", "площадь" to "пл.", "бульвар" to "б-р", "набережная" to "наб.",
-        )
-
-        /** The cluster line is short; abbreviate Russian street types like the Community mod does. */
-        fun shortRoad(road: String): String =
-            ABBREVIATIONS.fold(road.trim()) { name, (long, short) -> name.replace(long, short, ignoreCase = true) }
+        fun shortRoad(road: String): String = road.trim()
     }
 }

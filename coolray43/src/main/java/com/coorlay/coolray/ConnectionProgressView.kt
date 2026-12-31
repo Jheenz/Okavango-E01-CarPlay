@@ -70,7 +70,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
 
     val showing get() = visibility == View.VISIBLE
 
-    /** A new connection: every step still ahead, «Отмена» only. [mode] is the line under the title (none for USB). */
+    /** A new connection starts with every step ahead and Cancel as the only action. */
     fun start(heading: String, steps: List<String>, onCancel: () -> Unit, mode: String? = null) {
         this.steps = steps
         current = -1; failedStep = -1
@@ -104,12 +104,12 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
             indicators.add(StepIndicator(marker, left, right, stepLabel))
             segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        show(0, tr("Подготовка…", "Preparing…"))
-        setButtons(tr("Отмена", "Cancel") to onCancel)
+        show(0, "Preparing…")
+        setButtons("Cancel" to onCancel)
         visibility = View.VISIBLE
     }
 
-    /** The wireless mode of this attempt, e.g. «Режим: Wi-Fi Direct»; null hides the line. */
+    /** The wireless mode of this attempt; null hides the line. */
     fun mode(text: String?) {
         modeLine.text = text.orEmpty()
         modeLine.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -128,12 +128,9 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         if (!showing) return
         setBluetoothIcon(true)
         failedStep = -1
-        title.text = tr("Подготовка Bluetooth…", "Preparing Bluetooth…")
-        stepName.text = tr("Bluetooth", "Bluetooth")
-        detail.text = tr(
-            "Подождите, пока мы подготовим подключение.",
-            "Please wait while we prepare your connection.",
-        )
+        title.text = "Preparing Bluetooth…"
+        stepName.text = "Bluetooth"
+        detail.text = "Please wait while we prepare your connection."
         spinner.visibility = View.VISIBLE
         failedMark.visibility = View.GONE
     }
@@ -142,15 +139,12 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         if (!showing) return
         setBluetoothIcon(true)
         failedStep = -1
-        title.text = tr("Подключите iPhone", "Connect your iPhone")
+        title.text = "Connect your iPhone"
         current = 0
-        stepName.text = tr("Подключение к Bluetooth", "Connect to Bluetooth")
+        stepName.text = "Connect to Bluetooth"
         stepName.setTextColor(CoorlayStyle.TEXT)
         detail.text = "$name\n" +
-            tr(
-                "CarPlay запустится автоматически после подключения.",
-                "CarPlay will start automatically once connected.",
-            )
+            "CarPlay will start automatically once connected."
         spinner.visibility = View.VISIBLE
         failedMark.visibility = View.GONE
         paintSegments()
@@ -160,8 +154,8 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         if (!showing) return
         setBluetoothIcon(false)
         if (steps.isNotEmpty()) current = steps.lastIndex
-        title.text = tr("Подключено", "Connected")
-        stepName.text = tr("CarPlay готов", "CarPlay is ready")
+        title.text = "Connected"
+        stepName.text = "CarPlay is ready"
         detail.text = ""
         spinner.visibility = View.GONE
         failedMark.visibility = View.GONE
@@ -171,7 +165,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
     /** Only for problems the driver can act on: plain words, what to do, and the way on (the last button is the main one). */
     fun failed(message: String, vararg actions: Pair<String, () -> Unit>) {
         if (!showing) return
-        title.text = tr("Не удалось подключиться", "Could not connect")
+        title.text = "Could not connect"
         failedStep = current.coerceAtLeast(0)
         paintSegments()
         spinner.visibility = View.GONE; failedMark.visibility = View.VISIBLE
@@ -180,7 +174,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         setButtons(*actions)
     }
 
-    /** A message without steps, e.g. «CarPlay отключён» after the picture went away; stays until a button is pressed. */
+    /** A message without steps, shown after the picture goes away until a button is pressed. */
     fun message(heading: String, text: String, vararg actions: Pair<String, () -> Unit>) {
         steps = emptyList(); current = -1; failedStep = -1
         title.text = heading
@@ -203,7 +197,7 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
 
     private fun show(index: Int, now: String) {
         current = index
-        counter.text = tr("Шаг ${index + 1} из ${steps.size}", "Step ${index + 1} of ${steps.size}")
+        counter.text = "Step ${index + 1} of ${steps.size}"
         stepName.text = steps[index]
         stepName.setTextColor(CoorlayStyle.TEXT)
         spinner.visibility = View.VISIBLE; failedMark.visibility = View.GONE
@@ -212,11 +206,8 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
     }
 
     private fun setBluetoothIcon(bluetooth: Boolean) {
-        icon.setImageResource(
-            if (bluetooth) android.R.drawable.stat_sys_data_bluetooth
-            else R.mipmap.ic_carplay,
-        )
-        icon.contentDescription = if (bluetooth) "Bluetooth" else "CarPlay"
+        icon.setImageResource(R.mipmap.ic_carplay)
+        icon.contentDescription = "CarPlay"
     }
 
     private fun paintSegments() {
@@ -237,10 +228,10 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
             indicator.right.setBackgroundColor(if (index < current) CoorlayStyle.TEXT else AHEAD)
             indicator.label.setTextColor(if (index > current) CoorlayStyle.MUTED else color)
             val state = when {
-                index == failedStep -> tr("ошибка", "failed")
-                index < current -> tr("завершено", "completed")
-                index == current -> tr("в процессе", "in progress")
-                else -> tr("ожидается", "upcoming")
+                index == failedStep -> "failed"
+                index < current -> "completed"
+                index == current -> "in progress"
+                else -> "upcoming"
             }
             indicator.label.contentDescription = "${steps[index]}, $state"
         }

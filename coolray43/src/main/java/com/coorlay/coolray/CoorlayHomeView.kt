@@ -63,9 +63,9 @@ class CoorlayHomeView(
             contentDescription = "CarPlay"
         }, LinearLayout.LayoutParams(dp(42), dp(42)))
         rail.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-        rail.addView(railButton(tr("Настройки", "Settings"), R.drawable.ic_rail_settings, actions[2]),
+        rail.addView(railButton("Settings", R.drawable.ic_rail_settings, actions[2]),
             LinearLayout.LayoutParams(-1, dp(54)))
-        rail.addView(railButton(tr("Выход", "Exit"), R.drawable.ic_rail_exit, actions[3]),
+        rail.addView(railButton("Exit", R.drawable.ic_rail_exit, actions[3]),
             LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(8) })
 
         val content = LinearLayout(context).apply {
@@ -94,18 +94,23 @@ class CoorlayHomeView(
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }, LayoutParams(dp(90), dp(90), Gravity.CENTER))
         }, LinearLayout.LayoutParams(-1, 0, 1f))
-        connect = button("", true) { actions[if (runningWireless == true) 0 else 1]() }
-        hero.addView(connect, LinearLayout.LayoutParams(-1, dp(54)))
+        val actionsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        hero.addView(actionsRow, LinearLayout.LayoutParams(-1, dp(54)))
         if (BuildConfig.WIRELESS_ENABLED) {
             wirelessButton = button(
-                tr("Беспроводное подключение", "Wireless connection"),
+                "Wireless connection",
                 false,
                 actions[0],
             )
-            hero.addView(wirelessButton, LinearLayout.LayoutParams(-1, dp(50)).apply {
-                topMargin = dp(8)
+            actionsRow.addView(wirelessButton, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                rightMargin = dp(8)
             })
         }
+        connect = button("", true) { actions[if (runningWireless == true) 0 else 1]() }
+        actionsRow.addView(connect, LinearLayout.LayoutParams(0, -1, 1f))
 
         val side = column()
         content.addView(side, LinearLayout.LayoutParams(0, -1, 2f))
@@ -113,10 +118,10 @@ class CoorlayHomeView(
             background = surface(CARD)
             setPadding(dp(22), dp(16), dp(22), dp(16))
         }
-        statusCard.addView(label(tr("Состояние подключения", "Connection status"), 20f, TEXT, true))
+        statusCard.addView(label("Connection status", 20f, TEXT, true))
         statusCard.addView(statusRow(
             android.R.drawable.stat_sys_data_bluetooth,
-            tr("Bluetooth", "Bluetooth"),
+            "Bluetooth",
             bluetoothText,
             bluetoothDot,
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
@@ -127,7 +132,7 @@ class CoorlayHomeView(
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         statusCard.addView(statusRow(
             R.drawable.ic_settings_wifi,
-            tr("Точка доступа", "Hotspot"),
+            "Hotspot",
             hotspotText,
             hotspotDot,
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
@@ -139,23 +144,23 @@ class CoorlayHomeView(
             background = surface(CARD)
             setPadding(dp(22), dp(14), dp(22), dp(14))
         }
-        controls.addView(label(tr("Быстрые настройки", "Quick controls"), 20f, TEXT, true))
+        controls.addView(label("Quick controls", 20f, TEXT, true))
         autoSwitch = switchRow(
             controls,
-            tr("Автоподключение", "Auto Connect"),
+            "Auto Connect",
             AUTO_WIRELESS,
         ) { enabled ->
             autoConnectChanged(enabled)
         }
         fullscreenSwitch = switchRow(
             controls,
-            tr("Полный экран", "Fullscreen"),
+            "Fullscreen",
             SettingsScreens.SETTINGS_FULL_SCREEN,
         ) { enabled ->
             fullscreenChanged(enabled)
         }
         controls.addView(label(
-            tr("Масштаб CarPlay", "Display Zoom"),
+            "Display Zoom",
             15f,
             TEXT,
             true,
@@ -165,7 +170,7 @@ class CoorlayHomeView(
         })
         side.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
         side.addView(label(
-            tr("Версия ${installedVersion()}", "Version ${installedVersion()}"),
+            "Version ${installedVersion()}",
             12f,
             MUTED,
         ),
@@ -189,26 +194,26 @@ class CoorlayHomeView(
             BluetoothStatus.UNAVAILABLE -> RED
         })
         bluetoothText.text = when (bluetooth) {
-            BluetoothStatus.OFF -> tr("Выключен", "Off")
-            BluetoothStatus.PREPARING -> tr("Подготовка Bluetooth…", "Preparing Bluetooth…")
-            BluetoothStatus.READY -> tr("Готов", "Ready")
-            BluetoothStatus.CONNECTED -> tr("Подключён", "Connected")
-            BluetoothStatus.UNAVAILABLE -> tr("Недоступен", "Unavailable")
-            BluetoothStatus.STANDBY -> tr("Автомобиль: вкл.", "On")
+            BluetoothStatus.OFF -> "Off"
+            BluetoothStatus.PREPARING -> "Preparing Bluetooth…"
+            BluetoothStatus.READY -> "Ready"
+            BluetoothStatus.CONNECTED -> "Connected"
+            BluetoothStatus.UNAVAILABLE -> "Unavailable"
+            BluetoothStatus.STANDBY -> "On"
         }
         phoneText.text = phoneName?.let {
             it
-        } ?: tr("iPhone не подключён", "iPhone not connected")
+        } ?: "iPhone not connected"
         hotspotDot.background = dot(when (hotspot) {
             HotspotStatus.OFF, HotspotStatus.STANDBY -> GRAY
             HotspotStatus.STARTING -> AMBER
             HotspotStatus.ACTIVE -> GREEN
         })
         hotspotText.text = when (hotspot) {
-            HotspotStatus.OFF -> tr("Выключена", "Off")
-            HotspotStatus.STARTING -> tr("Запускается", "Starting")
-            HotspotStatus.STANDBY -> tr("Готова", "Standby")
-            HotspotStatus.ACTIVE -> tr("Активна", "Active")
+            HotspotStatus.OFF -> "Off"
+            HotspotStatus.STARTING -> "Starting"
+            HotspotStatus.STANDBY -> "Standby"
+            HotspotStatus.ACTIVE -> "Active"
         }
     }
 
@@ -227,15 +232,19 @@ class CoorlayHomeView(
     fun carPlayRunning(wireless: Boolean?) {
         runningWireless = wireless
         val live = wireless != null
-        status.text = if (live) tr("ПОДКЛЮЧЕНО", "CONNECTED") else tr("НЕ ПОДКЛЮЧЕНО", "NOT CONNECTED")
-        headline.text = if (live) tr("CarPlay подключён", "CarPlay connected") else "CarPlay"
-        detail.text = if (live) tr("Сеанс работает", "Your session is active")
-            else if (BuildConfig.WIRELESS_ENABLED) tr("Подключите iPhone по USB или без кабеля",
-                "Connect your iPhone over USB or wirelessly")
-            else tr("Подключите iPhone по USB", "Connect your iPhone by USB")
-        connect.text = if (live) tr("Вернуться в CarPlay", "Back to CarPlay")
-            else tr("Подключить по USB", "Connect via USB")
+        status.text = if (live) "CONNECTED" else "NOT CONNECTED"
+        headline.text = if (live) "CarPlay connected" else "CarPlay"
+        detail.text = if (live) "Your session is active"
+            else if (BuildConfig.WIRELESS_ENABLED) "Connect your iPhone over USB or wirelessly"
+            else "Connect your iPhone by USB"
+        connect.text = if (live) "Back to CarPlay"
+            else "Connect via USB"
         wirelessButton?.visibility = if (live) View.GONE else View.VISIBLE
+        connect.layoutParams = (connect.layoutParams as LinearLayout.LayoutParams).apply {
+            weight = if (live) 1f else 1f
+            width = 0
+            leftMargin = if (live) 0 else 0
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -303,9 +312,9 @@ class CoorlayHomeView(
     private fun zoomSelector() = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         listOf(
-            "small" to tr("Малый", "Small"),
-            "medium" to tr("Средний", "Medium"),
-            "large" to tr("Крупный", "Large"),
+            "small" to "Small",
+            "medium" to "Medium",
+            "large" to "Large",
         ).forEachIndexed { index, (key, title) ->
             addView(Button(context).apply {
                 text = title

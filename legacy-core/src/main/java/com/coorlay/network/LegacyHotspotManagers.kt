@@ -131,11 +131,8 @@ class WifiP2pGroupManager(context: Context, private val onDiagnostic: (String) -
         }
         if (last == true || closed.get()) return
         remember(context, false)
-        throw IOException(tr(
-            "Wi-Fi Direct не включился: в прошивке ГУ не настроен p2p_supplicant. Исправьте его root-скриптом coorlay " +
-                "с флешки (инструкция ROOT-INSTALL) или включите «Использовать существующую точку доступа»",
-            "Wi-Fi Direct did not turn on: the head-unit firmware has no working p2p_supplicant. Fix it with the coorlay " +
-                "root script from a USB stick (ROOT-INSTALL guide) or turn on «Use an existing hotspot»"))
+        throw IOException("Wi-Fi Direct did not turn on: the head-unit firmware has no working p2p_supplicant. Fix it with the coorlay " +
+                "root script from a USB stick (ROOT-INSTALL guide) or turn on «Use an existing hotspot»")
     }
 
     /** createGroup can still answer BUSY for a moment right after P2P reports enabled. */
@@ -255,13 +252,9 @@ class WifiP2pGroupManager(context: Context, private val onDiagnostic: (String) -
         private const val PREFS = "wifi-direct"
         private const val KEY_WORKED = "groupReady"
         private const val FEATURE = "android.hardware.wifi.direct"
-        private fun featureMissing() = tr(
-            "Wi-Fi Direct недоступен: в прошивке этой магнитолы нет функции Wi-Fi Direct ($FEATURE). Подключайтесь через " +
-                "точку доступа: выключите «Wi-Fi Direct» в «Настройки → Подключение». Добавить функцию можно флешкой " +
-                "coorlay-usb-wifi-direct-enable (инструкция ROOT-INSTALL)",
-            "Wi-Fi Direct is unavailable: this head-unit firmware does not include Wi-Fi Direct ($FEATURE). Connect through " +
+        private fun featureMissing() = "Wi-Fi Direct is unavailable: this head-unit firmware does not include Wi-Fi Direct ($FEATURE). Connect through " +
                 "the hotspot: turn off «Wi-Fi Direct» in «Settings → Connection». The coorlay-usb-wifi-direct-enable stick " +
-                "can add it (ROOT-INSTALL guide)")
+                "can add it (ROOT-INSTALL guide)"
 
         /**
          * Whether the firmware declares Wi-Fi Direct. The H50 firmware 05.07.06000 does not (issue #2): Android then runs

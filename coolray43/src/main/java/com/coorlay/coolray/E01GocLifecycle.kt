@@ -25,6 +25,8 @@ internal object E01GocLifecycle {
     private val restoreExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "okavango-goc-restore").apply { isDaemon = true }
     }
+    private val prepareLock = Any()
+    private val prepareCompletions = mutableListOf<(Boolean, String) -> Unit>()
 
     @Volatile
     private var active = false
@@ -38,11 +40,56 @@ internal object E01GocLifecycle {
     fun active(): Boolean = active
     fun preparing(): Boolean = preparing
     fun ready(): Boolean = active && readyOnDevice()
+    fun socketReady(): Boolean = readyOnDevice()
 
     fun diagnostic(): String {
         val state = runCatching { File(RESTORE_DIR, "state").readText().trim() }
             .getOrNull()
         return "GOC packaged=${packaged()} active=$active state=${state ?: "unavailable"}"
+    }
+
+    fun reconcile(context: Context, report: (String) -> Unit) {
+        if (!packaged()) return
+        val app = context.applicationContext ?: context
+        restoreExecutor.execute {
+            val work = File(RESTORE_DIR)
+            val state = runCatching { File(work, "state").readText().trim() }
+                .getOrDefault("unavailable")
+            val socketPresent = File(SOCKET_PATH).exists()
+            if (socketPresent && active && readyOnDevice()) {
+                report("GOC reconcile: current app owns a healthy supervised candidate")
+                return@execute
+            }
+            val supervisorPid = runCatching {
+                File(work, "supervisor.pid").readText().trim().toInt()
+            }.getOrNull()
+            val supervisorAlive = supervisorPid?.let {
+                File("/proc/$it").exists()
+            } == true
+            when {
+                socketPresent && !supervisorAlive -> {
+                    report("GOC reconcile: orphaned candidate detected; restoring stock")
+                    runRestoreOperation(app)
+                }
+                socketPresent && (state == "RESTORING" || state == "RESTORE_FAILED") -> {
+                    report("GOC reconcile: pending restoration observed")
+                    runRestoreOperation(app)
+                }
+                !socketPresent -> {
+                    active = false
+                    preparing = false
+                    restoreRequested = false
+                    report("GOC reconcile: stock state, no reserved socket; stale state ignored")
+                }
+                state == "READY" && supervisorAlive -> {
+                    active = true
+                    report("GOC reconcile: existing supervised candidate reused")
+                }
+                else -> {
+                    report("GOC reconcile: supervisor active; state=$state")
+                }
+            }
+        }
     }
 
     @Synchronized
@@ -103,6 +150,16 @@ internal object E01GocLifecycle {
                         active = false
                         return
                     }
+                    val supervisorPid = runCatching {
+                        pidFile.readText().trim().toInt()
+                    }.getOrNull()
+                    if (supervisorPid == null || !File("/proc/$supervisorPid").exists()) {
+                        runRestoreOperation(context)
+                        active = false
+                        observedRecovery = true
+                        Thread.sleep(250)
+                        continue
+                    }
                     active = true
                     if (!restoreRequested) return
                 }
@@ -141,22 +198,34 @@ internal object E01GocLifecycle {
             return
         }
         active = false
-        if (preparing) return
-        preparing = true
+        val shouldStart = synchronized(prepareLock) {
+            prepareCompletions.add(completed)
+            if (preparing) {
+                false
+            } else {
+                preparing = true
+                true
+            }
+        }
+        if (!shouldStart) return
         restoreRequested = false
         val app = context.applicationContext ?: context
         prepareExecutor.execute {
+            var ready = false
+            var message = ""
             try {
                 start(app)
-                completed(true, "GOC preparation ready")
+                ready = true
+                message = "GOC preparation ready"
             } catch (error: Throwable) {
-                completed(
-                    false,
-                    "GOC preparation failed: " +
-                        "${error.javaClass.simpleName}: ${error.message}",
-                )
+                message =
+                    "GOC preparation failed: ${error.javaClass.simpleName}: ${error.message}"
             } finally {
-                preparing = false
+                val completions = synchronized(prepareLock) {
+                    preparing = false
+                    prepareCompletions.toList().also { prepareCompletions.clear() }
+                }
+                completions.forEach { it(ready, message) }
             }
         }
     }
@@ -198,6 +267,18 @@ internal object E01GocLifecycle {
                 android.util.Log.e("coorlay-goc", "GOC restoration request failed", error)
                 active = false
             }
+        }
+    }
+
+    private fun runRestoreOperation(context: Context) {
+        val runtime = File(context.filesDir, DIRECTORY)
+        if (!runtime.isDirectory) return
+        when (val result = OemFixedShell.restore(runtime)) {
+            is FixedShellResult.Success -> Unit
+            is FixedShellResult.Failure -> android.util.Log.e(
+                "coorlay-goc",
+                "GOC startup reconciliation failed: ${result.message}",
+            )
         }
     }
 

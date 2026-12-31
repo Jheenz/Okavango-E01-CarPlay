@@ -181,7 +181,16 @@ private class LegacyVideoDecoder(surface: Surface?, private val width: Int, priv
                             }
                             config = job.codecData; reset(); create()
                         }
-                        is VideoJob.SurfaceChanged -> if (surface !== job.surface) { surface = job.surface; reset(); create() }
+                        is VideoJob.SurfaceChanged -> if (surface !== job.surface) {
+                            val restored = job.surface?.isValid == true
+                            surface = job.surface
+                            reset()
+                            create()
+                            if (restored && codec != null) {
+                                report("H.264 surface restored; requesting keyframe")
+                                requestRecovery()
+                            }
+                        }
                         is VideoJob.Frame -> try {
                             val age = System.nanoTime() - job.receivedNs
                             maxQueueAgeNs = maxOf(maxQueueAgeNs, age)

@@ -99,19 +99,19 @@ class QuickHudView(
             isClickable = true
         }
 
-        homeButton = action(tr("На главный", "Back to home")) {
+        homeButton = action("Back to home") {
             scheduleAutoHide()
             onBackToHome()
         }
         bar.addView(homeButton, barParams(first = true))
 
-        disconnectButton = action(tr("Отключить", "Disconnect")) {
+        disconnectButton = action("Disconnect") {
             scheduleAutoHide()
             onDisconnect()
         }
         bar.addView(disconnectButton, barParams())
 
-        audioButton = action(tr("Аудиоканал", "Audio routing")) {
+        audioButton = action("Audio routing") {
             if (channelStrip.visibility == View.VISIBLE) {
                 channelStrip.visibility = View.GONE
                 scheduleAutoHide()
@@ -121,7 +121,7 @@ class QuickHudView(
         }
         bar.addView(audioButton, barParams())
 
-        nightButton = action(tr("День", "Day")) {
+        nightButton = action("Day") {
             isNight = !isNight
             paintNight()
             scheduleAutoHide()
@@ -129,7 +129,7 @@ class QuickHudView(
         }
         bar.addView(nightButton, barParams())
 
-        exitButton = action(tr("Закрыть", "Close app")) {
+        exitButton = action("Close app") {
             if (exitArmed) {
                 cancelTimers()
                 onExit()
@@ -249,15 +249,15 @@ class QuickHudView(
     }
 
     private fun paintAudio() {
-        audioButton.text = "${tr("Аудиоканал", "Audio routing")} · $audioStream"
+        audioButton.text = "${"Audio routing"} · $audioStream"
     }
 
     private fun paintNight() {
-        nightButton.text = if (isNight) tr("Ночь", "Night") else tr("День", "Day")
+        nightButton.text = if (isNight) "Night" else "Day"
     }
 
     private fun paintExit() {
-        exitButton.text = if (exitArmed) tr("Выйти?", "Exit?") else tr("Закрыть", "Close app")
+        exitButton.text = if (exitArmed) "Exit?" else "Close app"
         exitButton.setTextColor(if (exitArmed) ON_ACCENT else TEXT_MAIN)
         exitButton.background = rounded(if (exitArmed) DANGER else CHIP_BG, 11)
     }

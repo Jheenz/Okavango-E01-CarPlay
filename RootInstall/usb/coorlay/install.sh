@@ -2,7 +2,7 @@
 # coorlay root installer for the Geely Coolray head unit (SX11, Neusoft, Android 4.3, firmware 05.05-05.07).
 #
 # Started by ../b832bc61472727635baffcf25dd28e9f239273e2/d4ad0e797c738a44a9dd1b9231d201e8374dfda2.sh, which the
-# firmware runs as root from a USB stick (see ROOT-INSTALL.md). Argument: the USB stick root.
+# firmware runs as root from a USB stick (see ROOT-INSTALL.en.md). Argument: the USB stick root.
 # Uses only mksh builtins and toolbox: Android 4.3 has no grep and no printf outside busybox (busybox 1.15.3 is
 # there, applets not linked), so text is matched with "while read" and printed with mksh "print".
 #
