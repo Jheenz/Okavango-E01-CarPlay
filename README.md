@@ -21,6 +21,21 @@ units, without an external CarPlay dongle. The production application is
 - Fullscreen, display zoom and frame-rate settings
 - Live connection status, synchronized quick controls and diagnostics export
 
+## Screenshots
+
+![Home screen](docs/screenshots/e01-home.png)
+
+| Settings overview | Connection |
+| --- | --- |
+| ![Settings overview](docs/screenshots/e01-settings.png) | ![Connection settings](docs/screenshots/e01-settings-connection.png) |
+
+| Display | Audio |
+| --- | --- |
+| ![Display settings](docs/screenshots/e01-settings-display.png) | ![Audio settings](docs/screenshots/e01-settings-audio.png) |
+
+The live production build also provides dedicated
+![vehicle integration settings](docs/screenshots/e01-settings-vehicle.png).
+
 ## Compatibility
 
 ### Verified development hardware
