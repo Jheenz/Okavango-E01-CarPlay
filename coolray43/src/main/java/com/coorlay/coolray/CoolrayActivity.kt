@@ -644,7 +644,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             if (destroyed || attempt != wirelessAttemptId || !wirelessConnecting) return@start
             bluetoothSnapshot = snapshot
             if (snapshot.state == BluetoothAdapter.STATE_ON && snapshot.error == null) {
-                prepareWirelessGoc(snapshot)
+                onWirelessBluetoothReady(snapshot)
             } else if (snapshot.state == BluetoothAdapter.STATE_OFF ||
                 snapshot.state == BluetoothAdapter.STATE_TURNING_OFF) {
                 enableFactoryBluetooth()
@@ -694,7 +694,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             if (destroyed || attempt != wirelessAttemptId || !wirelessConnecting) return@start
             bluetoothSnapshot = snapshot
             if (snapshot.state == BluetoothAdapter.STATE_ON && snapshot.error == null) {
-                prepareWirelessGoc(snapshot)
+                onWirelessBluetoothReady(snapshot)
             } else if (snapshot.state == BluetoothAdapter.STATE_OFF ||
                 snapshot.state == BluetoothAdapter.STATE_TURNING_OFF) {
                 enableFactoryBluetooth()
@@ -1011,6 +1011,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                     localAddress = factory.localAddress,
                     backend = OemBluetoothDiagnostics.NFORETEK_BACKEND,
                     connected = setOfNotNull(factory.hfpAddress, factory.a2dpAddress),
+                    hfpConnected = setOfNotNull(factory.hfpAddress),
                     localName = factory.localName.takeIf(String::isNotBlank),
                 )
             } catch (error: Throwable) {
@@ -1039,6 +1040,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                         localAddress = factory.localAddress,
                         backend = OemBluetoothDiagnostics.NFORETEK_BACKEND,
                         connected = connected,
+                        hfpConnected = setOfNotNull(factory.hfpAddress),
                         localName = factory.localName.takeIf(String::isNotBlank),
                     )
                 } catch (error: Throwable) {
@@ -1081,6 +1083,9 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun onWirelessBluetoothReady(snapshot: BluetoothSnapshot) {
         if (snapshot.phones.isEmpty()) {
+            if (E01GocLifecycle.active() || E01GocLifecycle.preparing()) {
+                E01GocLifecycle.requestRestore(applicationContext)
+            }
             waitForFactoryIphone(snapshot)
         } else {
             // The phone in the car changes (user, 2026-10-12): a phone chosen in Settings wins; otherwise the one the head
@@ -1093,13 +1098,21 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 snapshot.phones.firstOrNull { it.address.equals(address, ignoreCase = true) }?.address
             }
             val connected = snapshot.phones.filter { it.address in snapshot.connected }
-            if (connected.none { looksLikeIphone(it) }) {
+            val compatibleConnected = connected.filter {
+                looksLikeIphone(it) || it.address in snapshot.hfpConnected
+            }
+            if (compatibleConnected.isEmpty()) {
+                if (E01GocLifecycle.active() || E01GocLifecycle.preparing()) {
+                    E01GocLifecycle.requestRestore(applicationContext)
+                }
                 waitForFactoryIphone(snapshot)
                 return
             }
             sessionPhone = null; sessionPreferredPhone = null
             val automatic = selectAutomaticWirelessPhone(
-                snapshot.phones,
+                snapshot.phones.filter {
+                    looksLikeIphone(it) || it.address in snapshot.hfpConnected
+                },
                 snapshot.connected,
                 preferredAddress = last,
                 chosenAddress = chosen,
@@ -1150,7 +1163,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                             return@start
                         }
                         val connected = current.phones.any {
-                            looksLikeIphone(it) && it.address in current.connected
+                            (looksLikeIphone(it) || it.address in current.hfpConnected) &&
+                                it.address in current.connected
                         }
                         if (connected) {
                             closeFactoryBluetoothObserver()
@@ -1167,14 +1181,12 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: "the vehicle Bluetooth"
-        log("WIRELESS waiting for a connected iPhone; factory name=$factoryName", display = false)
-        if (wirelessFlow) {
-            if (E01GocLifecycle.ready() || E01GocLifecycle.preparing()) {
-                progress.waitingForPhone(factoryName)
-            } else {
-                progress.preparingBluetooth()
-            }
-        }
+        log(
+            "WIRELESS waiting for factory HFP/iPhone; paired=${snapshot.phones.size} " +
+                "connected=${snapshot.connected.size} name=$factoryName",
+            display = false,
+        )
+        if (wirelessFlow) progress.waitingForPhone(factoryName)
         val token = ++wirelessWaitToken
         handler.postDelayed({
             if (destroyed || !waitingForFactoryIphone || !wirelessFlow || token != wirelessWaitToken) {
@@ -1192,7 +1204,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                     return@start
                 }
                 val connectedIphones = current.phones.filter {
-                    looksLikeIphone(it) && it.address in current.connected
+                    (looksLikeIphone(it) || it.address in current.hfpConnected) &&
+                        it.address in current.connected
                 }
                 if (current.state == BluetoothAdapter.STATE_ON &&
                     current.error == null &&
@@ -2253,7 +2266,10 @@ internal fun hasConnectedCompatibleIphone(snapshot: BluetoothSnapshot): Boolean 
     snapshot.state == BluetoothAdapter.STATE_ON &&
         snapshot.error == null &&
         snapshot.phones.any {
-            it.label.contains("iphone", ignoreCase = true) && it.address in snapshot.connected
+            (
+                it.label.contains("iphone", ignoreCase = true) ||
+                    it.address in snapshot.hfpConnected
+                ) && it.address in snapshot.connected
         }
 
 private fun usableWirelessBluetoothAddress(address: String?): Boolean =

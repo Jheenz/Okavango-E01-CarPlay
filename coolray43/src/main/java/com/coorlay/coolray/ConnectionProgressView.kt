@@ -141,10 +141,11 @@ internal class ConnectionProgressView(context: Context) : FrameLayout(context) {
         failedStep = -1
         title.text = "Connect your iPhone"
         current = 0
-        stepName.text = "Connect to Bluetooth"
+        stepName.text = "Connect in the vehicle"
         stepName.setTextColor(CoorlayStyle.TEXT)
         detail.text = "$name\n" +
-            "CarPlay will start automatically once connected."
+            "Pair this iPhone in the vehicle if needed. " +
+                "CarPlay will start automatically after it connects."
         spinner.visibility = View.VISIBLE
         failedMark.visibility = View.GONE
         paintSegments()

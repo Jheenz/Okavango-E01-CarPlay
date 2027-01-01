@@ -17,6 +17,8 @@ data class BluetoothSnapshot(
     val localName: String? = null,
     /** Paired phones the head unit is linked to right now (calls or music), when the backend can tell. */
     val connected: Set<String> = emptySet(),
+    /** Devices with a live HFP profile; this identifies renamed phones without guessing from labels. */
+    val hfpConnected: Set<String> = emptySet(),
 ) {
     fun describe(): String = "Bluetooth $backend: " + when (state) {
         BluetoothAdapter.STATE_OFF -> "OFF (10)"
