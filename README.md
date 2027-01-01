@@ -39,7 +39,8 @@ matching logs and hardware details.
 
 ## Installation
 
-1. Use the signed `Oka-E01-CarPlay-v1.1.0.apk` from an approved release.
+1. Download the signed `Oka-E01-CarPlay-v1.1.0.apk` from the
+   [v1.1.0 GitHub release](https://github.com/Jheenz/Okavango-E01-CarPlay/releases/tag/v1.1.0).
 2. Copy it to the head-unit file manager and install it while parked.
 3. Confirm the app opens as **CarPlay** and shows **Version 1.1.0**.
 4. Upgrade in place when the package and production signing certificate match.

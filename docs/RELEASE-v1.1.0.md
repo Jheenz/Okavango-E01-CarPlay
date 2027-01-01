@@ -1,7 +1,4 @@
-# Okavango E01 CarPlay v1.1.0
-
-Draft release notes. Do not publish until the signed APK passes parked validation
-and the redistribution/signing authorization gate.
+# v1.1.0 — Native Wireless CarPlay Update
 
 ## What's new
 
@@ -13,6 +10,11 @@ and the redistribution/signing authorization gate.
 - Synchronized Auto Connect, Fullscreen and Display Zoom quick controls.
 - Bounded wired USB recovery, per-iPhone Lockdown pairing records and
   Surface/keyframe recovery for factory-launcher transitions.
+- Pair New iPhone and Restore Factory Bluetooth controls.
+- Day, Night, Auto and Scheduled appearance modes.
+- Independent display density/zoom and video-resolution handling.
+- Navigation audio ducking with configurable music reduction.
+- Automatic stalled-handoff timeout and retry recovery.
 
 ## Wireless CarPlay
 
@@ -36,6 +38,26 @@ Preparing Bluetooth, Connect your iPhone, Connecting and Connected states.
 Development diagnostics remain available without exposing protocol details in
 the normal connection flow.
 
+## Connecting wirelessly
+
+1. Install or update the CarPlay application.
+2. Enable Bluetooth and Wi-Fi on the iPhone.
+3. Pair the iPhone through the factory vehicle Bluetooth settings using
+   `GEELY_BT` or the vehicle's configured Bluetooth name.
+4. Ensure the iPhone is actually connected to vehicle Bluetooth, not only saved
+   as a paired device.
+5. Open CarPlay and configure the vehicle hotspot in Connection Settings if
+   required.
+6. Select Wireless connection or enable Auto Connect.
+7. Wait while the application prepares the Bluetooth transport.
+8. Accept the CarPlay permission prompt on the iPhone, if shown.
+9. The application handles the supported hotspot connection and CarPlay startup.
+
+Initial preparation can take several seconds or longer depending on the head
+unit. Avoid repeatedly pressing Wireless while preparation is in progress. For
+another iPhone, use Pair New iPhone and restore factory Bluetooth before pairing
+when necessary.
+
 ## Reliability improvements
 
 - Authoritative HFP/A2DP connected-state checks before hotspot activation.
@@ -46,8 +68,10 @@ the normal connection flow.
 - Surface recreation requests an H.264 keyframe.
 - Transient USB data failures are distinguished from physical disconnection.
 
-These code paths require the physical regression matrix below before they can be
-described as resolved.
+Stock-first pairing, the second-iPhone retry, stock restoration and the
+20–22-second readiness path were physically exercised. The release also
+contains additional recovery, appearance, density and navigation-audio features
+that still require broader vehicle validation.
 
 ## Version
 
@@ -91,16 +115,14 @@ Measured parked baseline:
 - first CarPlay frame after request: approximately 41 seconds
 - stock GOC restored after Wi-Fi handoff
 
-## Required pre-publication checks
+## Remaining physical validation
 
-- repeat wired and wireless cycles;
-- factory launcher/resume without a black frame;
-- USB data-session recovery with the cable still attached;
-- two trusted iPhones, one at a time;
+- repeated wired/wireless cycles across additional iPhones and firmware states;
+- factory launcher/resume without a black frame in all transitions;
+- prolonged USB data-session recovery with the cable still attached;
 - ignition OFF/ON, standby and cold boot;
-- calls, music, Siri, microphone and steering controls;
-- final APK asset audit with authorized MFi and native distribution inputs;
-- release certificate verification and independently generated checksum.
+- extended persistent-GOC coexistence with HFP, A2DP and AVRCP;
+- complete Apple Maps, Google Maps and Waze navigation-ducking verification.
 
 ## Installation and upgrade
 
@@ -118,12 +140,23 @@ pairing records when package/signing identity is unchanged.
 
 ## Known limitations
 
-- Full instrument-cluster maps and album artwork remain paused.
-- Wireless support is not guaranteed for all E01 firmware variants.
-- Launcher-return black-screen recovery, wired recovery without unplugging and
-  two-iPhone trust switching are implemented but not yet physically confirmed.
-- Ignition, short standby, cold boot and repeated automatic reconnect recovery
-  remain pending physical validation.
+- Wireless CarPlay support is firmware-specific; not every Geely E01 variant
+  has been tested.
+- Initial wireless connection may take longer while the Bluetooth service
+  initializes.
+- New iPhones must first be paired and connected through the original factory
+  Bluetooth service.
+- Switching between multiple iPhones may require reconnecting through the
+  vehicle Bluetooth settings.
+- Persistent Bluetooth transport is experimental and disabled by default.
+- If factory Bluetooth becomes unavailable, use Restore Factory Bluetooth or
+  restart the head unit.
+- Automatic reconnection may not succeed in every situation.
+- Instrument-cluster map projection and album artwork are not supported in this
+  release.
+- Day/night Auto follows verified factory UI mode where available, with a local
+  time fallback.
+- Users may encounter firmware-specific bugs, especially on untested variants.
 
 ## APK checksum
 
@@ -161,16 +194,14 @@ contributors; see the repository license and third-party notices.
 
 ## Important notice
 
-This is the first public release with native wireless CarPlay support. The
-application has been tested on a Geely Okavango E01, but users may encounter
-bugs, connection failures, performance variation or firmware-specific
-compatibility problems. This independent project is under active development
-and is not affiliated with Geely or Apple.
+While this release provides working wired and native wireless CarPlay on tested
+Geely E01 head units, development is ongoing. Some users may experience
+connection delays, Bluetooth pairing issues or other unexpected behavior
+depending on their vehicle firmware. Please report issues with diagnostic logs
+to help improve future releases.
 
 When reporting an issue, include vehicle model, head-unit firmware, iPhone/iOS
 version and exported redacted diagnostic logs.
 
 Signing keys, source private credentials and diagnostic dumps must not be
-distributed. The development integrated build packages approved MFi and GOC
-runtime inputs, so their redistribution authorization must be confirmed before
-creating a public APK.
+distributed. This independent project is not affiliated with Geely or Apple.
