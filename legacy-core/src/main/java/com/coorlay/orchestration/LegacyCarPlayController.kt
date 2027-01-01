@@ -242,6 +242,8 @@ class CarPlayController(
     // Set when the iPhone opens any AirPlay TCP connection after StartSession (FirstTcpWatchdog, DiPlay 0.2.15).
     private val wirelessFirstTcpSeen = AtomicBoolean(false)
     private val wirelessFirstTcpArmed = AtomicBoolean(false)
+    private val wirelessStartSessionSeen = AtomicBoolean(false)
+    private val wirelessStartSessionArmed = AtomicBoolean(false)
     private val wirelessTunnelReady = AtomicBoolean(false)
     private val wirelessActiveReported = AtomicBoolean(false)
     private val wirelessGeneration = AtomicInteger(0)
@@ -957,6 +959,8 @@ class CarPlayController(
         wirelessTunnelReady.set(false)
         wirelessFirstTcpSeen.set(false)
         wirelessFirstTcpArmed.set(false)
+        wirelessStartSessionSeen.set(false)
+        wirelessStartSessionArmed.set(false)
         wirelessActiveReported.set(false)
         onStatus(CarPlayStatus.StartingHotspot)
         val generation = wirelessGeneration.incrementAndGet()
@@ -1308,6 +1312,10 @@ class CarPlayController(
                 onIncoming = ::onRouteFrame,
                 onProgress = { message ->
                     debugLog(message)
+                    if (message == WIFI_CONFIGURATION_PROGRESS) {
+                        armWirelessStartSessionWatchdog(generation)
+                    }
+                    if (message == START_SESSION_PROGRESS) wirelessStartSessionSeen.set(true)
                     if (message == START_SESSION_PROGRESS) armWirelessFirstTcpWatchdog(generation)
                 },
                 bootstrapOnly = config.wirelessBootstrapOnly,
@@ -1532,6 +1540,7 @@ class CarPlayController(
                 ) {
                     return@postDelayed
                 }
+
                 debugLog("wireless: no AirPlay TCP connection ${WIRELESS_FIRST_TCP_TIMEOUT_MILLIS / 1000} s after StartSession")
                 Thread(
                     {
@@ -1550,6 +1559,51 @@ class CarPlayController(
                 }
             },
             WIRELESS_FIRST_TCP_TIMEOUT_MILLIS,
+        )
+    }
+
+    private fun armWirelessStartSessionWatchdog(generation: Int) {
+        if (!wirelessStartSessionArmed.compareAndSet(false, true)) return
+        mainHandler.postDelayed(
+            {
+                if (
+                    closed ||
+                    phase != Phase.WIRELESS ||
+                    generation != wirelessGeneration.get() ||
+                    wirelessStartSessionSeen.get() ||
+                    wirelessFirstTcpSeen.get()
+                ) {
+                    return@postDelayed
+                }
+                Thread(
+                    {
+                        if (
+                            closed ||
+                            phase != Phase.WIRELESS ||
+                            generation != wirelessGeneration.get() ||
+                            wirelessStartSessionSeen.get()
+                        ) {
+                            return@Thread
+                        }
+                        debugLog(
+                            "wireless: iPhone did not offer CarPlay " +
+                                "${WIRELESS_START_SESSION_TIMEOUT_MILLIS / 1000} s " +
+                                "after Wi-Fi configuration",
+                        )
+                        closeWirelessStack()
+                        fail(
+                            IOException(
+                                "The iPhone accepted Wi-Fi settings but did not start CarPlay",
+                            ),
+                        )
+                    },
+                    "coorlay-wireless-start-session-timeout",
+                ).apply {
+                    isDaemon = true
+                    start()
+                }
+            },
+            WIRELESS_START_SESSION_TIMEOUT_MILLIS,
         )
     }
 
@@ -2176,6 +2230,8 @@ class CarPlayController(
         wirelessTunnelReady.set(false)
         wirelessFirstTcpSeen.set(false)
         wirelessFirstTcpArmed.set(false)
+        wirelessStartSessionSeen.set(false)
+        wirelessStartSessionArmed.set(false)
         wirelessActiveReported.set(false)
 
         if (service != null) closeBestEffort("AirPlay service") { service.detach() }
@@ -2504,7 +2560,10 @@ class CarPlayController(
         private const val DEVICE_AVAILABILITY_POLL_INTERVAL_MILLIS = 2_000L
         private const val WIRELESS_HANDOFF_TIMEOUT_MILLIS = 45_000L
         private const val WIRELESS_FIRST_TCP_TIMEOUT_MILLIS = 30_000L
+        private const val WIRELESS_START_SESSION_TIMEOUT_MILLIS = 30_000L
         private const val START_SESSION_PROGRESS = "iap2 tx=0x4301 carplay-start-session"
+        private const val WIFI_CONFIGURATION_PROGRESS =
+            "iap2 tx=0x5703 accessory-wifi-configuration"
         private const val RFCOMM_CONNECT_TIMEOUT_MILLIS = 15_000L
         private const val MDNS_PORT = 5353
         private const val ROUTE_GUIDANCE_UPDATE = 0x5201

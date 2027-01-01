@@ -129,7 +129,7 @@ pairing records when package/signing identity is unchanged.
 
 Current signed production candidate SHA-256:
 
-`30afd4477f2f8caab893b923b21b6a1abcb70210f1375c6075c6e071edc38730`
+`251b09ead26cb4cc9c812a8aa60655f8b6fe0b877931e0e2e3eabdcd24ff1589`
 
 This is a pre-physical-validation candidate checksum, not a published-release
 checksum. Rebuild and regenerate it after any source or asset change. Do not copy
