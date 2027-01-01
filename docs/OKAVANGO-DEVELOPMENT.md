@@ -638,3 +638,249 @@ integrations are now included; cluster artwork remains deferred.
 The omission's acceptance in an authenticated session is not yet verified.
 Commit `2151989` preserves the earlier v16 checkpoint. No APK was built or
 installed for these changes.
+
+## Wireless CarPlay on stock E01
+
+The integrated wireless build uses Coorlay's existing iAP2 RFCOMM bootstrap,
+MFi authentication, hotspot handoff, Bonjour and AirPlay session. It reuses the
+head unit's configured WPA2 hotspot via Android's SoftAP settings and reads the
+identity and paired devices from an available ANW transport or a working
+framework adapter. The driver switches on the factory hotspot and pairs the
+phone through the head-unit UI. The app does not turn radios off, rewrite
+hotspot credentials, or stop other apps to free the mDNS port. It keeps one
+CarPlay controller and defers automatic wireless attempts while USB is in use.
+Wireless reconnect starts only after the first wireless picture appears.
+
+### Stock Bluetooth limitation
+
+Read-only inspection on the Okavango E01 `VF12LQJ` found
+`com.neusoft.geely.btphone.nf` and the Nforetek
+`com.nforetek.bt` SDK. Activity Manager showed the factory HFP, A2DP, PBAP,
+AVRCP and Bluetooth services active. Android's `bluetooth_manager` reported
+state 10 (off), no bound adapter service, and address `00:00:00:00:00:00`.
+The ANW service used by Coorlay was absent from the installed package list.
+
+The installed `Bluetooth-GocBtAPI.apk` declares `NfServiceSpp`. Its
+`onBind` returns `GocsdkService.spp`, implemented by
+`com.goodocom.gocsdkserver.CommandSppImp`. Disassembly of this exact installed
+APK shows that `isSppServiceReady()`, `registerSppCallback(...)`, and
+`reqSppConnect(String)` each load zero and immediately return. The connection
+method also has no service-UUID argument. These APIs do not expose the iPhone's
+iAP2 RFCOMM byte channel to the app. A working factory HFP or A2DP connection
+alone cannot bootstrap wireless CarPlay.
+
+MarioZero99's E01 notes at `473fdc8` independently report that the factory SPP
+service returned false on a paired iPhone. Later reconnect research describes
+`goc_spp` with a modified `gocsdk-spp-uuid128-v2` payload. That payload is
+outside the stock application-level path.
+[Stock E01 comparison](https://github.com/MarioZero99/DiPlay-Geely-E01/blob/473fdc8b78b4104a0f8ee200765ae2b599d1cc7d/docs/release-notes/v0.3.2-geely-rc.md)
+
+The R621 has a different Barrot/IVT stack. Its wireless result uses a replacement
+AOSP Bluedroid stack, whereas our E01 uses Nforetek and must keep factory phone
+and media services. The useful R621 findings are to use actual radio identity,
+preserve the chosen Wi-Fi mode, and keep the iPhone and head unit on the same
+local network. Neither an alternate hotspot nor Wi-Fi Direct supplies the
+missing Bluetooth channel.
+[R621 architecture](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/architecture.md) ·
+[DiPlay patches](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/diplay.md) ·
+[Troubleshooting](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/troubleshooting.md)
+
+### Integrated parked test
+
+Use the debug variant with approved private MFi build inputs and
+`-PokavangoWireless=true`. It installs separately as
+`com.okavango.carplay.wireless` and retains the wired path and E01 controls.
+
+```sh
+bash ./gradlew -PokavangoWireless=true :coolray43:assembleDebug
+```
+
+Keep a single CarPlay app active. With USB disconnected, select **Wireless
+connection**. On the inspected stock E01, verify the RFCOMM/iAP2 limitation
+message and confirm that factory Bluetooth calling, music and the hotspot
+still work. Then test wired CarPlay in the same APK, including reconnect,
+touch, steering-wheel controls, the cluster music card and factory audio
+restoration. On firmware that exposes a usable Bluetooth transport, enable the
+factory hotspot and test initial pairing, iAP2 and Wi-Fi handoff, then automatic
+reconnection. Wireless session establishment remains unverified on the
+stock E01.
+
+### E01 Bluetooth transport investigation
+
+Read-only inspection and parked testing used firmware
+`SWVX11A0126H5173.00036` (API 22) and the existing integrated APK from
+`e4a0561`. The installed `gocsdk` SHA-256 was
+`5edf2271550e7b1ee862ecc06528d94325d18c2040994cf53476db85bee0a58f`.
+
+| Path | Evidence on this E01 |
+| --- | --- |
+| Nforetek `NfServiceSpp` | The factory APK binds `INfCommandSpp` to `GocsdkService.spp` (`CommandSppImp`). Readiness, callback registration and connect return false immediately. Send returns without executing an operation. These method bodies contain no permission check, readiness branch, or delegation. |
+| Neusoft `BtManagerService` | The separately exported factory phone service provides HFP and A2DP. Its `IBtPhoneManager.getSpp()` implementation returns null. Its Bluetooth setting delegates to `INfCommandBluetooth.setBtEnable`, which controls the GOC stack. |
+| Goodocom serial and native SPP | `gocsdk` is a running root-owned stock daemon. The Java SDK's `libserial_goc.so` exports serial-port JNI and calls termios. `/dev/goc_serial` resolves to a PTY. The daemon contains internal SPP code, but there was no `/dev/socket/goc_spp` or matching listener visible in `/proc/net/unix`, and no supported factory API was found for opening the iPhone iAP2 service UUID. The serial interface is shared with factory Bluetooth. |
+| MediaTek alternate stack | The optional `bluetooth.blueangel.so` imports `bt_session_connect`, `bt_session_write` and other `libbtsession` client functions. `libmtkbtextspp.so` exports MediaTek SPP client functions that depend on an initialized socket/peer. There was no active separate MediaTek Bluetooth service or socket visible. The library alone doesn't provide a radio connection. |
+| Android framework | Factory `com.android.bluetooth` is installed under `android.uid.bluetooth`. Its ODEX contains real `AdapterService.connectSocket` and `createSocketChannel` methods that call JNI with a service UUID. With the adapter off, `bluetooth_manager` had no bound adapter service and returned an all-zero address. System `BLUETOOTH_SETTINGS` resolved to the Neusoft settings app. Accepting the separate standard Android `REQUEST_ENABLE` prompt left the adapter at state 10, unbound, across the observation window. The GOC daemon stayed running. |
+
+The live firmware reports MT6735, Wi-Fi platform `CONSYS_MT6735` and
+`persist.mtk.wcn.combo.chipid=0x0321`. Linux sysfs identifies character device
+192:0 as `stpbt`, and `/proc/devices` identifies major 192 as
+`mtk_stp_BT_chrdev`. This firmware exposes the node as
+`/dev/goc_stpbt`, owned by `bluetooth:radio` with mode 0660.
+Ordinary Android Bluetooth app permissions grant `net_bt` and
+`net_bt_admin` groups rather than access to that device node. There was no
+canonical `/dev/stpbt` or Linux `hci0` interface visible.
+[MediaTek connectivity kernel reference](https://android.googlesource.com/kernel/mediatek/+/7a6102f048ce8f49ce86ffdb3cd291c3a3af5985%5E%21/)
+
+The E01's active factory host stack is Goodocom/Nforetek over MediaTek STP.
+The R621 reference uses Barrot/IVT and its MT6620 path. The E01 also ships
+a separate Bluedroid HAL that references `libbt-vendor.so`, which was absent
+from the inspected system and vendor library paths. The standard enable test
+did not establish which HAL initialization step failed.
+
+If a firmware-level effort is authorized later, the reusable parts of the
+R621 approach are the Android 5.1 HAL interface, staged verification of
+controller power and identity, and its backup and rollback methodology.
+The E01 would need a backend that supports its CONSYS/STP device and clearly
+owns the controller, plus a plan to retain factory HFP and A2DP. Extending
+the existing vendor stack through a supported RFCOMM endpoint would avoid
+moving factory profiles to a replacement stack. No app-accessible endpoint
+was found, so privileged firmware or vendor integration is the remaining
+route. Root access by itself would not supply a UUID-selectable RFCOMM channel.
+[R621 architecture](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/architecture.md) ·
+[R621 Bluedroid integration](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/bluedroid.md)
+
+In the parked wireless test, the installed APK displayed its Nforetek
+RFCOMM/iAP2 limitation and offered USB.
+The same APK then enumerated the iPhone over USB, received Android VPN
+consent, established the wired VPN/NCM path, and produced video through
+`OMX.MTK.VIDEO.DECODER.AVC`. The owner confirmed touch input and music
+playback through the head unit. The test used the existing signed APK
+(SHA-256 `a17d97401b22b3855b8d20317994b601311abc04d61ff44f135ae069f6bd53bc`).
+Only standard UI actions and read-only factory inspection were used.
+
+### Goodocom native SPP on stock firmware
+
+The daemon identified above is a 32-bit ARM ELF with build ID
+`21e3b33aaff9564263feba34db8b6cccf1d09275`. Its version inquiry formats
+`GOC_%s_V1.0/...` with a model-dependent tag, and the binary embeds
+`Dec 29 2020` and `17:49:27`. The Nforetek Android wrapper also reports
+version `1.0` (code `1`). The exact runtime model/version string was
+unavailable in the captured logs. The public Goodocom catalog documents
+SPP on other modules, including a CSR BC5 product. The search did not turn
+up headers or an IPC specification for this E01 daemon build.
+[Goodocom module catalog](https://www.goodocom.com/xunixianshi/) ·
+[GOC-MD-502B specifications](https://www.goodocom.com/xunixianshi/GOC_MD_502B/2015/1112/17.html)
+
+| Stage | Evidence from the stock daemon |
+| --- | --- |
+| Initialization | In the daemon identified by the hash above, the Thumb function at ELF address `0xbe0ec` consists of `movs r0, #0` and `bx lr`. Direct callers use its result to skip SPP task registration (`0x1ac24`), listener creation (`0x358de`), the socket handler (`0x35a32`) and the data thread (`0x35d3a`). The gate reads no property, flag or permission. |
+| Vendor IPC | The gated path creates a filesystem UNIX socket named `goc_spp`. Read-only inspection found no `/dev/socket/goc_spp` or matching listener in `/proc/net/unix` while `gocsdk` was running. The separate `goc_hci` route has its own constant-false gate at `0xbe0fc`. Other local socket names are present in the binary. The working Java SDK path is the `/dev/goc_serial` PTY via `libserial_goc.so`, which exposes serial JNI. The native `ON_CONNECT_SPP` and `ON_DISCONNECT_SPP` command handlers at `0x16d78` and `0x16da4` log and return, matching the absence of transport in the AIDL paths above. |
+| SDP and UUID selection | The gated socket's outbound connection code accepts the remote address and calls `0x46d34`, which queues an SPP connect request. The traced path supplies no caller-selected UUID. Native SPP search paths pass the Serial Port service class `0x1101`, for example at `0x47d24` and `0x47e7c`. A separate native connection-manager handler near `0x69e1c` supports UUID128 RFCOMM service search. The traced factory entry points do not dispatch the iPhone's iAP2 UUID to that handler. |
+| Data and callbacks | The gated socket thread reads client data and calls the native SPP transmit routine at `0x46c90`. The profile dispatcher at `0x46fec` contains activation confirmation, connection indication, data indication and confirmation, and disconnect indication paths. Their presence establishes an internal profile implementation. The stock startup and IPC gates prevent use of that profile from an app. |
+
+#### VF12LQJ serial SPP implementation plan
+
+The stock `libserial_goc.so` exports `open`, `close` and `newdata` JNI methods.
+The factory `GocsdkService` owns `/dev/goc_serial` and already provides a single
+serial thread that reads a 2048-byte buffer and dispatches serial indications.
+No exported Binder service for `GocsdkService` was collected. An application
+must not open `/dev/goc_serial` separately or assume private Java objects can
+cross package boundaries.
+
+The existing Goodocom command implementation confirms ordinary address-based
+`AT#SP`, `AT#SG` and `AT#SH` senders, plus `SPC`, `SPD` and `SPS` indications.
+The public Java SPP AIDL implementation is separately stubbed and cannot initiate
+iAP2. The useful implementation boundary is therefore:
+
+1. A process-local, hash-pinned bridge into the factory GocsdkService.
+2. One UUID128 connection request issued by the stock native SPP/RFC stack.
+3. The existing Coorlay serial byte-stream adapter for `BlockingDuplexByteStream`.
+4. SV/SPC, SI/SPD and SS/SPS lifecycle parsing.
+
+The Coorlay branch contains `E01GocSerialTransport` as a disabled serial-backed
+adapter. It supports address and instance-index framing, bounded retries,
+receive queuing, cancellation and close/disconnect events. It does not open
+`goc_serial`, does not execute native commands and remains excluded from
+wireless transport selection until an authorized gateway and UUID128 entrypoint
+exist.
+
+The native change, if authorized, should patch only the VF12LQJ stock request
+builder that currently passes service class `0x1101` at `0x47d24`. It must reuse
+the stock UUID128 search handler near `0x69e1c`, generic RFC search primitive
+near `0x69ad0`, allocator and connection queue. It must not copy the Binrui
+offsets or patched bytes. The exact request layout and Thumb-2 calling
+conventions require a VF12LQJ-specific disassembly pass or vendor headers.
+
+The current `WirelessBluetoothTransport` contract opens a duplex RFCOMM
+stream for a specific peer and UUID. On this firmware, there is no reachable
+Goodocom endpoint with that contract. The address-only internal socket path
+would still need UUID-aware service discovery and connection even if its
+listener were enabled. An app-side JNI wrapper around the stock libraries
+has no initialized SPP back end to call.
+[Bluetooth SIG Serial Port Profile test specification](https://files.bluetooth.com/wp-content/uploads/2024/10/SPP.TS_.p8.pdf)
+
+#### MediaTek Bluedroid compatibility
+
+The closest public source candidate is a CM12 MT6735 `libbt-vendor`
+implementation. It exports `BLUETOOTH_VENDOR_LIB_INTERFACE`, opens
+`libbluetoothdrv.so`, resolves `mtk_bt_enable` and `mtk_bt_disable`, and
+supplies one HCI file descriptor to Bluedroid. Both driver symbols exist
+in the E01's 32-bit stock library. That library loads
+`libbluetooth_mtk.so`, whose stock build has `BT_InitDevice`, CONSYS HCI
+initialization code, a dependency on `libnvram.so`, and a `/dev/stpbt`
+device path. The inspected E01 exposes `/dev/goc_stpbt` instead. No drop-in
+binary or successful initialization on this firmware was established.
+[MT6735 CM12 vendor wrapper](https://github.com/rombaby/mt6735-cm12-devicetree/blob/master/hardware/libbt-vendor-mtk/libbt-vendor-mtk.c) ·
+[Android Bluedroid vendor loader](https://android.googlesource.com/platform/external/bluetooth/bluedroid/+/66432dc/hci/src/vendor.c)
+
+The CM12 wrapper brings up a second Bluetooth host stack and opens a raw
+controller connection. There is no evidence of a firmware multiplexing
+interface that would arbitrate controller initialization, HCI commands and
+events between it and Goodocom. Giving a second process access to the
+character device would address only file permissions. The R621 uses a
+Barrot/IVT stack and a different MediaTek transport. Its replacement-stack
+approach gives up factory Bluetooth phone and music functionality. Its
+Android 5.1 vendor interface and staged validation and recovery process
+are relevant to the E01.
+[R621 architecture](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/architecture.md) ·
+[R621 rollback](https://github.com/SP5FWX/geely-r621-carplay/blob/main/docs/rollback.md)
+
+#### Vendor integration requirements and rollback
+
+The route compatible with the factory profile requirement is a supported
+Goodocom firmware or SDK update that exposes UUID-aware RFCOMM through the
+same daemon that owns HFP and A2DP. The 32-bit `/system/bin/gocsdk` build
+would need to match the E01's MT6735 STP path, firmware and NVRAM format,
+factory device identity and bond store, and existing Nforetek serial and
+callback ABI. A vendor-provided Binder interface or local socket must
+support authorized access, the iAP2 SDP query, bidirectional data, peer and
+channel lifecycle callbacks, and closing one session without resetting the
+controller. If the SDK APK or service must also change, verify its signing
+identity, service permissions and compatibility with Neusoft. If a socket
+is used, verify its ownership, access control and peer authentication. The
+inspected image reports SELinux disabled. On enforcing variants, the
+matching policy and socket labels must permit only the intended access.
+An ordinary Android Bluetooth permission cannot grant access to the stock
+`0660 bluetooth:radio` controller node. Once an endpoint is available, the
+app can use its existing `WirelessBluetoothTransport` interface.
+
+An AOSP fallback would additionally need a 32-bit Android 5.1 vendor ABI
+matching the shipped `bluetooth.default.so` and Bluetooth JNI, the correct
+STP path and driver permissions, board-specific power and NVRAM behavior,
+and a supported way to preserve the factory profiles and service contract
+while owning the controller. None of the reference components establish
+that last requirement for the E01.
+
+For any later authorized integration on `SWVX11A0126H5173.00036`, first
+verify the exact stock recovery image and a usable OEM recovery path.
+Record hashes, owners, modes, security labels where present, symlinks and
+init definitions for the daemon, SDK and any affected libraries or services.
+Preserve the Bluetooth NVRAM and pairing data with the OEM backup method.
+Record that `libbt-vendor.so` is absent at baseline. To roll back, restore
+the original files and metadata, remove only the files added by the
+integration, and reboot. Use the verified stock recovery image if normal
+boot cannot be restored. Verify the stock hashes, daemon status, Bluetooth
+identity, pairing, factory calling and music, and wired CarPlay. During
+parked validation of a vendor bridge, also test RFCOMM setup and teardown
+with the same and a separate factory-paired phone, incoming calls, A2DP
+resume, and wireless reconnection. Coexistence through that bridge remains
+unverified.

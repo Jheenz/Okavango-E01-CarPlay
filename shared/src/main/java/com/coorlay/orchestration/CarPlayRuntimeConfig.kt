@@ -66,6 +66,7 @@ class CarPlayRuntimeConfig(
     val wirelessBluetoothDeviceAddress: String? = null,
     /** Without a chosen phone, the one that connected last is tried first. */
     val wirelessBluetoothPreferredAddress: String? = null,
+    val wirelessBootstrapOnly: Boolean = false,
     val locationReportingEnabled: Boolean = false,
     val detailedTransportLogs: Boolean = true,
     /** Optional descriptor configuration for controlled wired tests on the legacy USB host. */

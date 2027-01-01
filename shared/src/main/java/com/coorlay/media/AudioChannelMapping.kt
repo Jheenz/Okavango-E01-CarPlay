@@ -34,6 +34,14 @@ internal data class AudioChannelSelection(
  * audio on the media bus, so it receives the configured media buffer and output route.
  */
 internal object AudioChannelMapper {
+    fun isNavigationPrompt(audioType: String, payloadType: Int, alternateTrack: Boolean): Boolean {
+        if (payloadType == STREAM_TYPE_MAIN_HIGH_AUDIO) return false
+        return when (audioType.lowercase()) {
+            "media", "telephony", "speechrecognition", "ringtone" -> false
+            "default", "alert", "compatibility", "navigation" -> true
+            else -> usesNavigationStream(audioType, payloadType, alternateTrack)
+        }
+    }
     const val STREAM_TYPE_MAIN_HIGH_AUDIO = 102
     const val DEFAULT_NAVIGATION_STREAM_TYPE = 14
 

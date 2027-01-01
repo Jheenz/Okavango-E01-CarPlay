@@ -1,7 +1,15 @@
 import java.util.Properties
+import java.security.MessageDigest
 
 plugins { id("com.android.application") }
 val wiredEnabled = true
+val wirelessTest = providers.gradleProperty("okavangoWireless").orNull == "true"
+val productionReleaseRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+val wirelessIntegrated = providers.gradleProperty("okavangoWirelessIntegrated").orNull == "true" ||
+    productionReleaseRequested
+val wirelessEnabled = wirelessTest || wirelessIntegrated
 val authentication = providers.environmentVariable("COORLAY_AUTH_ASSETS_DIR").orNull
     ?.let { file(it).canonicalFile }
 val authenticationAssetNames = listOf("offline-mfi/identity.pk8", "offline-mfi/certificate.p7b")
@@ -10,6 +18,17 @@ val authenticationProvisioned = authentication != null &&
         authentication.resolve(name).let { path -> path.isFile && path.length() > 0 }
     }
 val stagedAuthentication = layout.buildDirectory.dir("generated/okavango-auth-assets")
+val packagedGocRoot = providers.environmentVariable("COORLAY_GOC_RUNTIME_DIR").orNull
+    ?.let { file(it).canonicalFile }
+val gocCandidate = (packagedGocRoot?.resolve("gocsdk")
+    ?: rootProject.file(".private/wireless/candidates/vf12lqj-goc-v1/gocsdk")).canonicalFile
+val gocStock = (packagedGocRoot?.resolve("gocsdk.stock")
+    ?: rootProject.file(".private/wireless/e01-bluetooth-research/stock-native/gocsdk")).canonicalFile
+val gocSupervisor = rootProject.file("tools/vf12lqj-goc/supervise_gocsdk.sh").canonicalFile
+val gocRootRuntime = rootProject.file("tools/vf12lqj-goc/runtime-root.sh").canonicalFile
+val gocRuntimeAvailable = wirelessEnabled &&
+    listOf(gocCandidate, gocStock, gocSupervisor, gocRootRuntime).all { it.isFile }
+val stagedGocRuntime = layout.buildDirectory.dir("generated/okavango-goc-runtime")
 val signingStore = providers.environmentVariable("COORLAY_SIGNING_STORE_FILE").orNull
     ?.let { file(it).canonicalFile }
     ?: rootProject.file("build-inputs/signing/okavango-dev.keystore").canonicalFile
@@ -39,8 +58,8 @@ android {
         applicationId = "com.okavango.carplay"
         minSdk = 22
         targetSdk = 22
-        versionCode = 17
-        versionName = "1.0.0"
+        versionCode = 19
+        versionName = "1.1.0"
         multiDexEnabled = true
         // ClusterMediaTest's relay runs in the test package's own process, which loads only the main DEX.
         multiDexKeepProguard = file("multidex-test-keep.pro")
@@ -50,7 +69,8 @@ android {
         buildConfigField("boolean", "OMIT_POWER_SOURCE_UPDATE", "true")
         buildConfigField("boolean", "COOLRAY_INTEGRATION_ENABLED", "false")
         buildConfigField("boolean", "AUTOMATIC_CONNECTION_ENABLED", "true")
-        buildConfigField("boolean", "WIRELESS_ENABLED", "false")
+        buildConfigField("boolean", "WIRELESS_ENABLED", wirelessEnabled.toString())
+        buildConfigField("boolean", "GOC_RUNTIME_PACKAGED", gocRuntimeAvailable.toString())
         manifestPlaceholders["launcherActivity"] = ".CoolrayActivity"
         manifestPlaceholders["wiredEnabled"] = wiredEnabled.toString()
         testInstrumentationRunner = "com.coorlay.coolray.CoolrayTestRunner"
@@ -58,6 +78,9 @@ android {
     }
     if (wiredEnabled && authentication != null) {
         sourceSets.getByName("main").assets.directories += stagedAuthentication.get().asFile.absolutePath
+    }
+    if (gocRuntimeAvailable) {
+        sourceSets.getByName("main").assets.directories += stagedGocRuntime.get().asFile.absolutePath
     }
     sourceSets.getByName("main").assets.directories += rootProject.file(".private/carplay-assets").absolutePath
     compileOptions {
@@ -85,8 +108,10 @@ android {
         enableV2Signing = true
     }
     buildTypes.getByName("debug") {
-        applicationIdSuffix = ".dev"
-        versionNameSuffix = "-dev"
+        applicationIdSuffix = if (wirelessTest) ".wireless" else ".dev"
+        versionNameSuffix = if (wirelessTest) "-wireless" else "-dev"
+        buildConfigField("boolean", "WIRELESS_ENABLED", wirelessEnabled.toString())
+        buildConfigField("boolean", "GOC_RUNTIME_PACKAGED", gocRuntimeAvailable.toString())
         buildConfigField("boolean", "DETAILED_LOGS_DEFAULT", "true")
     }
     buildTypes.getByName("release") {
@@ -113,6 +138,12 @@ val verifyReleaseSigning by tasks.registering {
             releaseCredentialNames.all { !releaseCredentials?.getProperty(it).isNullOrBlank() }) {
             "Configure the permanent APK signing key as described in build-inputs/README.md."
         }
+        check(authenticationProvisioned) {
+            "Production release requires approved MFi accessory inputs."
+        }
+        check(gocRuntimeAvailable) {
+            "Production release requires the validated VF12LQJ GOC runtime."
+        }
     }
 }
 tasks.matching { it.name == "packageRelease" || it.name == "validateSigningRelease" }
@@ -127,4 +158,27 @@ if (authentication != null) {
         into(stagedAuthentication)
     }
     tasks.named("preBuild") { dependsOn(stageAuthentication) }
+}
+if (gocRuntimeAvailable) {
+    fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+        .joinToString("") { "%02x".format(it) }
+    val verifyGocRuntime by tasks.registering {
+        doLast {
+            check(sha256(gocCandidate) == "0d74f38fae3b7de919707ffc94da7fe7effcc9faec25e8bebb56ebf0a1852788") {
+                "VF12LQJ GOC candidate hash mismatch."
+            }
+            check(sha256(gocStock) == "5edf2271550e7b1ee862ecc06528d94325d18c2040994cf53476db85bee0a58f") {
+                "VF12LQJ stock gocsdk hash mismatch."
+            }
+        }
+    }
+    val stageGocRuntimeTask by tasks.registering(Sync::class) {
+        dependsOn(verifyGocRuntime)
+        into(stagedGocRuntime.map { it.dir("e01-goc-runtime") })
+        from(gocCandidate)
+        from(gocStock) { rename { "gocsdk.stock" } }
+        from(gocSupervisor) { rename { "supervise_gocsdk.sh" } }
+        from(gocRootRuntime) { rename { "runtime-root.sh" } }
+    }
+    tasks.named("preBuild") { dependsOn(stageGocRuntimeTask) }
 }

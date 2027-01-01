@@ -17,6 +17,7 @@ import com.coorlay.orchestration.MfiTarget
 import com.coorlay.orchestration.WirelessHotspotMode
 import com.coorlay.transport.LockdownPairRecord
 import java.io.File
+import java.security.MessageDigest
 
 /** SharedPreferences persistence for the accessory identity and paired controllers. */
 object AirPlayPersistence {
@@ -34,6 +35,7 @@ object AirPlayPersistence {
     private const val KEY_LOCKDOWN_HOST_CERT = "lockdown_host_cert"
     private const val KEY_LOCKDOWN_ROOT_PRIVATE = "lockdown_root_private"
     private const val KEY_LOCKDOWN_ROOT_CERT = "lockdown_root_cert"
+    private const val KEY_LOCKDOWN_DEVICE_IDS = "lockdown_device_ids"
     private const val KEY_DISPLAY_SCALE_TENTHS = "display_scale_tenths"
     private const val KEY_UI_SCALE_PERCENT = "ui_scale_percent"
     private const val KEY_HEVC_ENABLED = "hevc_enabled"
@@ -652,6 +654,18 @@ object AirPlayPersistence {
         }
     }
 
+    fun loadLockdownRecord(context: Context, deviceFingerprint: String): LockdownPairRecord? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val keyed = loadLockdownRecord(prefs, lockdownKey(deviceFingerprint))
+        if (keyed != null) return keyed
+        val legacy = loadLockdownRecord(prefs, "")
+        if (legacy != null && lockdownFingerprint(legacy) == deviceFingerprint) {
+            saveLockdownRecord(context, deviceFingerprint, legacy)
+            return legacy
+        }
+        return null
+    }
+
     fun saveLockdownRecord(context: Context, record: LockdownPairRecord) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LOCKDOWN_HOST_ID, record.hostId)
@@ -664,6 +678,21 @@ object AirPlayPersistence {
             .putString(KEY_LOCKDOWN_ROOT_PRIVATE, record.rootPrivateKeyPem.toHex())
             .putString(KEY_LOCKDOWN_ROOT_CERT, record.rootCertificatePem.toHex())
             .apply()
+    }
+
+    fun saveLockdownRecord(
+        context: Context,
+        deviceFingerprint: String,
+        record: LockdownPairRecord,
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val fingerprints = prefs.getStringSet(KEY_LOCKDOWN_DEVICE_IDS, emptySet()).orEmpty()
+            .toMutableSet()
+        fingerprints.add(deviceFingerprint)
+        val editor = prefs.edit()
+            .putStringSet(KEY_LOCKDOWN_DEVICE_IDS, fingerprints)
+        saveLockdownRecord(editor, lockdownKey(deviceFingerprint), record)
+        editor.apply()
     }
 
     fun clearLockdownRecord(context: Context) {
@@ -679,6 +708,91 @@ object AirPlayPersistence {
             .remove(KEY_LOCKDOWN_ROOT_CERT)
             .apply()
     }
+
+    fun clearLockdownRecord(context: Context, deviceFingerprint: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val keyed = loadLockdownRecord(prefs, lockdownKey(deviceFingerprint))
+        val fingerprints = prefs.getStringSet(KEY_LOCKDOWN_DEVICE_IDS, emptySet()).orEmpty()
+            .toMutableSet()
+        fingerprints.remove(deviceFingerprint)
+        val editor = prefs.edit().putStringSet(KEY_LOCKDOWN_DEVICE_IDS, fingerprints)
+        clearLockdownRecord(editor, lockdownKey(deviceFingerprint))
+        val legacy = loadLockdownRecord(prefs, "")
+        if ((keyed ?: legacy)?.let(::lockdownFingerprint) == deviceFingerprint) {
+            clearLockdownRecord(editor, "")
+        }
+        editor.apply()
+    }
+
+    private fun loadLockdownRecord(
+        prefs: android.content.SharedPreferences,
+        prefix: String,
+    ): LockdownPairRecord? {
+        val hostId = prefs.getString("$prefix$KEY_LOCKDOWN_HOST_ID", null) ?: return null
+        val systemBuid = prefs.getString("$prefix$KEY_LOCKDOWN_SYSTEM_BUID", null) ?: return null
+        val wifiMac = prefs.getString("$prefix$KEY_LOCKDOWN_WIFI_MAC", null) ?: return null
+        val devicePublic = prefs.getString("$prefix$KEY_LOCKDOWN_DEVICE_PUBLIC", null) ?: return null
+        val deviceCert = prefs.getString("$prefix$KEY_LOCKDOWN_DEVICE_CERT", null) ?: return null
+        val hostPrivate = prefs.getString("$prefix$KEY_LOCKDOWN_HOST_PRIVATE", null) ?: return null
+        val hostCert = prefs.getString("$prefix$KEY_LOCKDOWN_HOST_CERT", null) ?: return null
+        val rootPrivate = prefs.getString("$prefix$KEY_LOCKDOWN_ROOT_PRIVATE", null) ?: return null
+        val rootCert = prefs.getString("$prefix$KEY_LOCKDOWN_ROOT_CERT", null) ?: return null
+        return try {
+            LockdownPairRecord.restore(
+                hostId = hostId,
+                systemBuid = systemBuid,
+                wifiMacAddress = wifiMac,
+                devicePublicKeyPem = devicePublic.decodeHex(),
+                deviceCertificatePem = deviceCert.decodeHex(),
+                hostPrivateKeyPem = hostPrivate.decodeHex(),
+                hostCertificatePem = hostCert.decodeHex(),
+                rootPrivateKeyPem = rootPrivate.decodeHex(),
+                rootCertificatePem = rootCert.decodeHex(),
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveLockdownRecord(
+        editor: android.content.SharedPreferences.Editor,
+        prefix: String,
+        record: LockdownPairRecord,
+    ) {
+        editor
+            .putString("$prefix$KEY_LOCKDOWN_HOST_ID", record.hostId)
+            .putString("$prefix$KEY_LOCKDOWN_SYSTEM_BUID", record.systemBuid)
+            .putString("$prefix$KEY_LOCKDOWN_WIFI_MAC", record.wifiMacAddress)
+            .putString("$prefix$KEY_LOCKDOWN_DEVICE_PUBLIC", record.devicePublicKeyPem.toHex())
+            .putString("$prefix$KEY_LOCKDOWN_DEVICE_CERT", record.deviceCertificatePem.toHex())
+            .putString("$prefix$KEY_LOCKDOWN_HOST_PRIVATE", record.hostPrivateKeyPem.toHex())
+            .putString("$prefix$KEY_LOCKDOWN_HOST_CERT", record.hostCertificatePem.toHex())
+            .putString("$prefix$KEY_LOCKDOWN_ROOT_PRIVATE", record.rootPrivateKeyPem.toHex())
+            .putString("$prefix$KEY_LOCKDOWN_ROOT_CERT", record.rootCertificatePem.toHex())
+    }
+
+    private fun clearLockdownRecord(
+        editor: android.content.SharedPreferences.Editor,
+        prefix: String,
+    ) {
+        editor
+            .remove("$prefix$KEY_LOCKDOWN_HOST_ID")
+            .remove("$prefix$KEY_LOCKDOWN_SYSTEM_BUID")
+            .remove("$prefix$KEY_LOCKDOWN_WIFI_MAC")
+            .remove("$prefix$KEY_LOCKDOWN_DEVICE_PUBLIC")
+            .remove("$prefix$KEY_LOCKDOWN_DEVICE_CERT")
+            .remove("$prefix$KEY_LOCKDOWN_HOST_PRIVATE")
+            .remove("$prefix$KEY_LOCKDOWN_HOST_CERT")
+            .remove("$prefix$KEY_LOCKDOWN_ROOT_PRIVATE")
+            .remove("$prefix$KEY_LOCKDOWN_ROOT_CERT")
+    }
+
+    private fun lockdownKey(fingerprint: String) = "lockdown.device.$fingerprint."
+
+    private fun lockdownFingerprint(record: LockdownPairRecord): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(record.devicePublicKeyPem)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 

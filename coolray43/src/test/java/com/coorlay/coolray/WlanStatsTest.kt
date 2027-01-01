@@ -5,6 +5,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WlanStatsTest {
+    @Test fun manualHotspotCountsApInterfaceInsteadOfDisabledWlanClient() {
+        fun devices(rx: Int) = """
+lo: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+wlan0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+ap0: ${rx * 1024} $rx 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+""".trimIndent()
+        var files = mapOf("/proc/net/dev" to devices(1))
+        val stats = WlanStats(apOnly = true) { files[it] }
+        stats.sample()
+        files = mapOf("/proc/net/dev" to devices(2))
+        assertEquals(
+            "WLAN ap0 rx=1pk/1KB err=0 drop=0 tx=0pk err=0 drop=0",
+            stats.sample(),
+        )
+        assertEquals(0, stats.silentSamples)
+    }
     private fun dev(rx: Long, drop: Long) = """
 Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed

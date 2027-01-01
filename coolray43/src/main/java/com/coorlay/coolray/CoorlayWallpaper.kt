@@ -48,12 +48,12 @@ internal object CoorlayWallpaper {
         require(width > 0 && height > 0)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.path, bounds)
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { tr("Android не может прочитать эту картинку", "Android cannot read this picture") }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Android cannot read this picture" }
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, width, height)
         }
         val decoded = BitmapFactory.decodeFile(source.path, options)
-            ?: throw IllegalArgumentException(tr("Android не может прочитать эту картинку", "Android cannot read this picture"))
+            ?: throw IllegalArgumentException("Android cannot read this picture")
         val screen = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             Canvas(screen).drawBitmap(decoded, cover(decoded.width, decoded.height, width, height),
@@ -63,13 +63,13 @@ internal object CoorlayWallpaper {
         val temporary = File(context.filesDir, TEMPORARY)
         try {
             FileOutputStream(temporary).use {
-                check(screen.compress(Bitmap.CompressFormat.JPEG, 92, it)) { tr("Не удалось сохранить картинку", "Could not save the picture") }
+                check(screen.compress(Bitmap.CompressFormat.JPEG, 92, it)) { "Could not save the picture" }
                 // On disk before the rename: switching the ignition off right after must not lose it.
                 it.fd.sync()
             }
         } finally { screen.recycle() }
         // The rename itself may not reach the disk before a power cut; recover() finishes it on the next start.
-        check(temporary.renameTo(target)) { tr("Не удалось сохранить картинку", "Could not save the picture") }
+        check(temporary.renameTo(target)) { "Could not save the picture" }
     }
 
     /** A new background was installed: the next draw decodes it. UI thread. */

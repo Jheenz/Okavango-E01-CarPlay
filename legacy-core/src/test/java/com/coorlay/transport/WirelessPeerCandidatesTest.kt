@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WirelessPeerCandidatesTest {
-    private val nina = WirelessBluetoothPeer("AA:AA:AA:AA:AA:01", "iPhone (Нина)")
-    private val other = WirelessBluetoothPeer("AA:AA:AA:AA:AA:02", "Андрей")
+    private val nina = WirelessBluetoothPeer("AA:AA:AA:AA:AA:01", "iPhone (Nina)")
+    private val other = WirelessBluetoothPeer("AA:AA:AA:AA:AA:02", "Andrew")
 
     @Test fun withoutAChoiceEveryPairedPhoneIsTriedIphoneNamedFirst() {
         assertEquals(listOf(nina, other), wirelessPeerCandidates(listOf(other, nina), null))

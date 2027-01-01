@@ -4,6 +4,7 @@ import com.coorlay.legacy.core.BuildConfig
 import android.util.Log
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 
 /**
  * Blocking, plaintext Lockdown pairing over an already-open USBMUX host.
@@ -16,6 +17,29 @@ import java.security.GeneralSecurityException
 class LockdownPairingClient(
     private val host: Iap2UsbMuxHost,
 ) {
+    fun deviceFingerprint(
+        label: String,
+        timeoutMillis: Long = 10_000,
+        isCancelled: () -> Boolean = { false },
+    ): String {
+        val deadline = Deadline(timeoutMillis)
+        host.connect(
+            destinationPort = Iap2UsbMuxHost.LOCKDOWN_PORT,
+            timeoutMillis = stepTimeoutMillis(deadline),
+        ).use { connection ->
+            LockdownPlistChannel(connection).use { channel ->
+                val publicKey = getValue(channel, label, "DevicePublicKey", deadline, isCancelled)
+                    as? LockdownPlistValue.Data
+                    ?: throw LockdownPairingException.InvalidResponse(
+                        "DevicePublicKey was not data",
+                    )
+                return MessageDigest.getInstance("SHA-256")
+                    .digest(publicKey.bytes)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+        }
+    }
+
     /**
      * Fetches the two pairing inputs, generates the local record, and sends plaintext Pair.
      *

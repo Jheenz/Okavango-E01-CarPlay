@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import com.coorlay.AirPlayPersistence
 import com.coorlay.UiText.tr
 import java.io.File
 import java.util.concurrent.Executors
@@ -27,8 +28,6 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         /** Cancels Bluetooth/hotspot preparation still running for a connection. */
         fun cancelPreflight()
         fun stopSession()
-        /** Switches Bluetooth on without starting CarPlay. */
-        fun enableBluetooth()
         fun probeBluetooth(done: (BluetoothSnapshot) -> Unit)
         fun cancelBluetoothProbe()
         /** A separate probe, so a journal refresh or log export does not cancel a connection's probe. */
@@ -38,8 +37,10 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         /** The background picture changed; redraw the home screen. */
         fun wallpaperChanged()
         fun vehicleSettingsChanged()
-        fun refreshCarPlayResolution()
+        fun pairNewIphone()
+        fun restoreFactoryBluetooth()
         val carPlayActive: Boolean
+        fun refreshCarPlayResolution()
         fun reconnectCarPlay()
     }
 
@@ -55,41 +56,30 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     }
 
     private fun openBluetoothPairing(snapshot: BluetoothSnapshot) {
-        if (snapshot.backend.startsWith("ANW")) try {
+        if (snapshot.backend.startsWith("ANW") || snapshot.backend == OemBluetoothDiagnostics.NFORETEK_BACKEND) try {
             val native = activity.packageManager.getLaunchIntentForPackage(OemBluetoothDiagnostics.UI_PACKAGE)
                 ?: activity.packageManager.getLaunchIntentForPackage(OemBluetoothDiagnostics.PACKAGE)
-                ?: throw IllegalStateException(tr("Штатный Bluetooth не предоставляет отдельный экран приложению", "The built-in Bluetooth has no separate screen for apps"))
+                ?: throw IllegalStateException("The built-in Bluetooth has no separate screen for apps")
             host.log("OEM Bluetooth opening ${native.component}", display = false)
             activity.startActivity(native)
-        } catch (error: Exception) { host.log(tr("Штатный Bluetooth: ${error.message}. Сохраните лог.", "Built-in Bluetooth: ${error.message}. Save the log.")) }
-        else if (snapshot.state != BluetoothAdapter.STATE_ON) host.enableBluetooth()
+        } catch (error: Exception) { host.log("Built-in Bluetooth: ${error.message}. Save the log.") }
         else try {
-            host.log(tr("Открытие списка Bluetooth Android для сопряжения iPhone", "Opening the Android Bluetooth list to pair the iPhone"), display = false)
+            host.log("Opening the Android Bluetooth list to pair the iPhone", display = false)
             activity.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-        } catch (error: Exception) { host.log(tr("Не удалось открыть Bluetooth", "Could not open Bluetooth") + ": ${error.javaClass.simpleName}: ${error.message}") }
+        } catch (error: Exception) { host.log("Could not open Bluetooth" + ": ${error.javaClass.simpleName}: ${error.message}") }
     }
-    private enum class Section(private val ruTitle: String, private val enTitle: String,
-        private val ruDescription: String, private val enDescription: String, val symbol: Int) {
-        CONNECTION("Подключение", "Connection", "Автозапуск и подключение",
-            "Autostart and connection", 2),
-        PHONE("Bluetooth", "Bluetooth", "Выбор телефона и сопряжение", "Phone choice and pairing", 3),
-        VEHICLE("Автомобиль", "Vehicle", "Руль, приборная панель и быстрые действия",
-            "Steering wheel, instrument panel and quick actions", 6),
-        DISPLAY("Экран", "Display", "Полный экран и отображение приложения",
-            "Full screen and application display", 5),
-        AUDIO("Аудио", "Audio", "Музыка, навигация, Siri и микрофон",
-            "Music, navigation, Siri and microphone", 3),
-        BACKGROUND("Фон", "Background", "Картинка главного экрана и меню", "Picture for the home screen and menus", 0),
-        DIAGNOSTICS("Диагностика", "Diagnostics", "Журнал, сохранение лога и проверки", "Journal, log saving and checks", 4);
-
-        val title get() = tr(ruTitle, enTitle)
-        val description get() = tr(ruDescription, enDescription)
+    private enum class Section(val title: String, val description: String, val symbol: Int) {
+        CONNECTION("Connection", "Autostart and connection", 2),
+        DISPLAY("Display", "Full screen and application display", 5),
+        AUDIO("Audio", "Music, navigation, Siri and microphone", 3),
+        VEHICLE("Vehicle", "Steering wheel, instrument panel and quick actions", 6),
+        GENERAL("General", "Startup, appearance and language", 0),
+        DIAGNOSTICS("Diagnostics", "Journal, log saving and checks", 4),
+        ABOUT("About", "Version, compatibility and acknowledgments", 2);
     }
 
     private val sections get() = Section.values().filter {
         when (it) {
-            Section.PHONE -> BuildConfig.WIRELESS_ENABLED
-            Section.DIAGNOSTICS -> BuildConfig.DEBUG
             else -> true
         }
     }
@@ -117,28 +107,27 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         )
         var current: Section? = null
         fun render(section: Section?) {
-            if (current == Section.PHONE && section != Section.PHONE) {
+            if (current == Section.CONNECTION && section != Section.CONNECTION) {
                 host.cancelBluetoothProbe()
                 panel.dialog.setOnDismissListener(null)
             }
             current = section
             panel.clearContent()
-            panel.setHeading(section?.title ?: tr("Настройки", "Settings"),
-                section?.description ?: tr("Выберите раздел", "Choose a section"))
+            panel.setHeading(section?.title ?: "Settings",
+                section?.description ?: "Choose a section")
             panel.backToInPlace(if (section == null) null else ({ render(null) }))
-            val entries = listOf(tr("Обзор", "Overview") to { if (current != null) render(null) }) +
+            val entries = listOf("Overview" to { if (current != null) render(null) }) +
                 sections.map { item -> item.title to { if (current != item) render(item) } }
             panel.navigation(entries, if (section == null) 0 else sections.indexOf(section) + 1)
             when (section) {
                 null -> overview(panel) { render(it) }
                 Section.CONNECTION -> connectionSettings(panel)
-                Section.PHONE -> phoneSettings(panel)
                 Section.VEHICLE -> vehicleSettings(panel)
                 Section.DISPLAY -> displaySettings(panel)
                 Section.AUDIO -> audioSettings(panel)
-                Section.AUDIO -> audioSettings(panel)
-                Section.BACKGROUND -> backgroundSettings(panel)
+                Section.GENERAL -> generalSettings(panel)
                 Section.DIAGNOSTICS -> diagnosticsSettings(panel)
+                Section.ABOUT -> aboutSettings(panel)
             }
         }
         render(initial)
@@ -154,31 +143,35 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             }
             panel.body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         }
-        if (BuildConfig.DEBUG) panel.action(tr("Сохранить лог", "Save log")) { chooseLogDirectory() }
-        if (host.videoActive) panel.action(tr("Отключить CarPlay", "Disconnect CarPlay"), danger = true) {
-            host.stopSession(); host.log(tr("Отключено", "Disconnected"))
+        panel.action("Export connection log") { chooseLogDirectory() }
+        if (host.videoActive) panel.action("Disconnect CarPlay", danger = true) {
+            host.stopSession(); host.log("Disconnected")
         }
     }
 
     private fun vehicleSettings(panel: CoorlayPanel) {
-        val vehicle = panel.section(tr("Интеграция автомобиля", "Vehicle integration"))
-        setting(panel, vehicle, "e01WheelKeys", true, tr("Кнопки руля", "Steering-wheel media keys"),
-            tr("Треки, воспроизведение и Siri во время CarPlay", "Track controls, play/pause and Siri during CarPlay")) {
+        val vehicle = panel.section("Vehicle integration")
+        setting(panel, vehicle, "e01WheelKeys", true, "Steering-wheel media keys",
+            "Track controls, play/pause and Siri during CarPlay") {
             host.vehicleSettingsChanged()
         }
-        setting(panel, vehicle, "e01ClusterMedia", true, tr("Музыка на приборной панели", "Instrument music card"),
-            tr("Название, исполнитель и состояние воспроизведения", "Track, artist and playback state")) {
+        setting(panel, vehicle, "e01ClusterMedia", true, "Instrument music card",
+            "Track, artist and playback state") {
             host.vehicleSettingsChanged()
         }
         setting(panel, vehicle, "e01BtAudio", true, "BTAudio",
-            tr("Временно изменить и восстановить настройку для приборной панели",
-                "Temporarily adjust and restore the factory setting for the music card")) {
+            "Temporarily adjust and restore the factory setting for the music card") {
             host.vehicleSettingsChanged()
         }
-        setting(panel, vehicle, "e01QuickBar", true, tr("Панель трёх пальцев", "Three-finger quick bar"),
-            tr("Свайп вниз тремя пальцами во время CarPlay", "Swipe down with three fingers during CarPlay")) {
+        setting(panel, vehicle, "e01QuickBar", true, "Three-finger quick bar",
+            "Swipe down with three fingers during CarPlay") {
             host.vehicleSettingsChanged()
         }
+        val experimental = panel.section("Experimental")
+        panel.note(
+            experimental,
+            "Instrument-cluster navigation and album artwork are preserved but paused for VF12LQJ development.",
+        )
     }
 
     /**
@@ -186,15 +179,14 @@ internal class SettingsScreens(private val activity: Activity, private val host:
      * opens, so the connection goes on by itself when the driver comes back to coorlay.
      */
     fun pairingStep(snapshot: BluetoothSnapshot, opened: () -> Unit, cancel: () -> Unit) {
-        val panel = CoorlayPanel(activity, tr("Сопряжение iPhone", "Pair the iPhone"),
-            tr("Один раз: после этого iPhone подключается сам", "Once: after that the iPhone connects by itself"))
+        val panel = CoorlayPanel(activity, "Pair the iPhone",
+            "Once: after that the iPhone connects by itself")
         panel.backTo(cancel)
-        val steps = panel.section(tr("Что сделать", "What to do"))
-        panel.note(steps, tr("1. На iPhone включите Bluetooth и Wi-Fi.", "1. On the iPhone, turn on Bluetooth and Wi-Fi."))
-        panel.note(steps, tr("2. Нажмите «Открыть Bluetooth» и найдите свой iPhone.", "2. Press «Open Bluetooth» and find your iPhone."))
-        panel.note(steps, tr("3. Подтвердите одинаковый код на обоих экранах и вернитесь в CarPlay.",
-            "3. Confirm the same code on both screens and come back to CarPlay."))
-        panel.action(tr("Открыть Bluetooth", "Open Bluetooth"), primary = true) { opened(); openBluetoothPairing(snapshot) }
+        val steps = panel.section("What to do")
+        panel.note(steps, "1. On the iPhone, turn on Bluetooth and Wi-Fi.")
+        panel.note(steps, "2. Press «Open Bluetooth» and find your iPhone.")
+        panel.note(steps, "3. Confirm the same code on both screens and come back to CarPlay.")
+        panel.action("Open Bluetooth", primary = true) { opened(); openBluetoothPairing(snapshot) }
         panel.show()
     }
 
@@ -205,17 +197,17 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     fun phoneChoice(phones: List<PairedPhone>, connected: Set<String>, fallback: String, seconds: Int,
         picked: (PairedPhone) -> Unit, timedOut: () -> Unit, cancel: () -> Unit) {
         val fallbackLabel = phones.firstOrNull { it.address.equals(fallback, true) }?.label.orEmpty()
-        val panel = CoorlayPanel(activity, tr("Какой телефон подключить?", "Which phone to connect?"), "")
+        val panel = CoorlayPanel(activity, "Which phone to connect?", "")
         var done = false
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         fun finish(action: () -> Unit) { if (!done) { done = true; handler.removeCallbacksAndMessages(null); panel.close(); action() } }
         panel.backTo { finish(cancel) }
-        val list = panel.section(tr("Сопряжённые телефоны", "Paired phones"))
+        val list = panel.section("Paired phones")
         val countdown = panel.label("", 17f)
         list.addView(countdown)
         phones.forEach { phone ->
-            val state = if (phone.address in connected) tr("подключён к магнитоле", "connected to the head unit") else ""
-            panel.choice(list, phone.label, state, phone.address.equals(fallback, true), markText = tr("последний", "last")) {
+            val state = if (phone.address in connected) "connected to the head unit" else ""
+            panel.choice(list, phone.label, state, phone.address.equals(fallback, true), markText = "last") {
                 finish { picked(phone) }
             }
         }
@@ -224,7 +216,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             override fun run() {
                 if (done) return
                 if (left <= 0) { finish(timedOut); return }
-                countdown.text = tr("Через $left с подключится $fallbackLabel", "In $left s $fallbackLabel connects")
+                countdown.text = "In $left s $fallbackLabel connects"
                 left--
                 handler.postDelayed(this, 1000)
             }
@@ -240,31 +232,31 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         panel.toggle(card, title, description, host.prefs.getBoolean(key, default)).apply {
             setOnCheckedChangeListener { _, checked ->
                 host.prefs.edit().putBoolean(key, checked).apply()
-                host.log(tr("Настройка «$title»: ${if (checked) "включено" else "выключено"}", "Setting «$title»: ${if (checked) "on" else "off"}"), display = false)
+                host.log("Setting «$title»: ${if (checked) "on" else "off"}", display = false)
                 changed(checked)
             }
         }
 
     private fun backgroundSettings(panel: CoorlayPanel) {
-        val background = panel.section(tr("Фон главного экрана", "Home screen background"))
+        val background = panel.section("Home screen background")
         // Only a chosen picture is mentioned; the standard background says nothing (user, 2026-10-13).
-        if (CoorlayWallpaper.isCustom(activity)) panel.note(background, tr("Сейчас: своя картинка", "Now: your own picture"))
+        if (CoorlayWallpaper.isCustom(activity)) panel.note(background, "Now: your own picture")
         if (CoorlayWallpaper.isCustom(activity)) panel.buttons(background,
-            tr("Выбрать картинку", "Choose a picture") to { panel.close(); chooseWallpaper() },
-            tr("Стандартный фон", "Standard background") to { panel.close(); resetWallpaper(); open(Section.BACKGROUND) })
-        else panel.buttons(background, tr("Выбрать картинку", "Choose a picture") to { panel.close(); chooseWallpaper() })
+            "Choose a picture" to { panel.close(); chooseWallpaper() },
+            "Standard background" to { panel.close(); resetWallpaper(); open(Section.GENERAL) })
+        else panel.buttons(background, "Choose a picture" to { panel.close(); chooseWallpaper() })
     }
 
     /** Bluetooth and the paired phones are read first; the section is shown at once and filled in when they arrive. */
     private fun phoneSettings(panel: CoorlayPanel) {
         host.cancelPreflight()
-        val radio = panel.section(tr("Bluetooth магнитолы", "Head-unit Bluetooth"))
-        val state = panel.label(tr("Чтение состояния…", "Reading the state…"), 16f).apply { setLineSpacing(0f, 1.1f) }
+        val radio = panel.section("Head-unit Bluetooth")
+        val state = panel.label("Reading the state…", 16f).apply { setLineSpacing(0f, 1.1f) }
         radio.addView(state, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(8) })
-        val phone = panel.section(tr("iPhone для беспроводного CarPlay", "iPhone for wireless CarPlay"))
+        val phone = panel.section("iPhone for wireless CarPlay")
         var ready = false
         panel.dialog.setOnDismissListener { if (!ready) host.cancelBluetoothProbe() }
-        host.log(tr("Чтение состояния Bluetooth и сопряжённых устройств…", "Reading Bluetooth state and paired devices…"), display = false)
+        host.log("Reading Bluetooth state and paired devices…", display = false)
         host.probeBluetooth { snapshot ->
             if (host.destroyed || !panel.dialog.isShowing || radio.parent !== panel.body) return@probeBluetooth
             ready = true
@@ -275,33 +267,30 @@ internal class SettingsScreens(private val activity: Activity, private val host:
 
     private fun fillPhoneSettings(panel: CoorlayPanel, radio: LinearLayout, state: android.widget.TextView, phone: LinearLayout,
         snapshot: BluetoothSnapshot) {
-        state.text = when (snapshot.state) {
-            BluetoothAdapter.STATE_ON -> tr("Bluetooth включён · сопряжённых устройств: ${snapshot.phones.size}", "Bluetooth is on · paired devices: ${snapshot.phones.size}")
-            BluetoothAdapter.STATE_OFF -> tr("Bluetooth выключен", "Bluetooth is off")
-            else -> tr("Состояние Bluetooth недоступно", "Bluetooth state unavailable")
+        state.text = snapshot.error ?: when (snapshot.state) {
+            BluetoothAdapter.STATE_ON -> "Bluetooth is on · paired devices: ${snapshot.phones.size}"
+            BluetoothAdapter.STATE_OFF -> "Bluetooth is off"
+            else -> "Bluetooth state unavailable"
         }
         // One button for the state Bluetooth is in (agreed 2026-10-13).
-        if (snapshot.state == BluetoothAdapter.STATE_OFF) panel.buttons(radio,
-            tr("Включить Bluetooth", "Turn on Bluetooth") to { panel.close(); host.enableBluetooth() })
-        else panel.buttons(radio, tr("Открыть Bluetooth", "Open Bluetooth") to { panel.close(); openBluetoothPairing(snapshot) })
+        panel.buttons(radio, "Open Bluetooth" to { panel.close(); openBluetoothPairing(snapshot) })
 
-        val phones = snapshot.phones
+        val phones = snapshot.phones.filter { it.label.contains("iphone", ignoreCase = true) }
         if (phones.isEmpty()) {
-            panel.note(phone, tr("Нет сопряжённых телефонов. Нажмите «Открыть Bluetooth» и сопрягите iPhone.",
-                "No paired phones. Press «Open Bluetooth» and pair the iPhone."))
+            panel.note(phone, "No paired phones. Press «Open Bluetooth» and pair the iPhone.")
             return
         }
         val chosen = host.prefs.getString(CHOSEN_PHONE, null)?.takeIf { address -> phones.any { it.address == address } }
-        // null is «Автоматически»; the rows are marked in place, so the list keeps its scroll position.
+        // null is Automatic; rows are marked in place to preserve scroll position.
         val rows = mutableMapOf<String?, View>()
         fun choose(address: String?, label: String) {
             host.prefs.edit().putString(CHOSEN_PHONE, address).apply()
-            host.log(tr("Телефон для беспроводного CarPlay", "Phone for wireless CarPlay") + ": $label")
+            host.log("Phone for wireless CarPlay" + ": $label")
             rows.forEach { (option, row) -> panel.chosen(row, option == address) }
         }
-        rows[null] = panel.choice(phone, tr("Автоматически", "Automatic"),
-            tr("Если телефонов несколько, CarPlay спросит при подключении", "With several phones CarPlay asks when connecting"),
-            chosen == null) { choose(null, tr("автоматически", "automatic")) }
+        rows[null] = panel.choice(phone, "Automatic",
+            "Prefers the connected iPhone or the last successful one",
+            chosen == null) { choose(null, "automatic") }
         phones.forEach { candidate ->
             rows[candidate.address] = panel.choice(phone, candidate.label, "", chosen == candidate.address) { choose(candidate.address, candidate.label) }
         }
@@ -312,117 +301,371 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         if (BuildConfig.DEBUG) {
             journal.execute { ConnectionDiagnostics.wifi(activity.applicationContext).forEach { host.log(it, display = false) } }
         }
-        val auto = panel.section(tr("Автозапуск", "Autostart"))
-        setting(panel, auto, "autoConnect", true, tr("Автозапуск", "Autostart"),
-            tr("Автоматически запускать CarPlay в фоне, при включении",
-                "Start CarPlay automatically in the background when the head unit turns on"))
-        setting(panel, auto, "autoOpenOnConnection", true, tr("Открывать приложение при подключении", "Auto-open app on connection"),
-            tr("Показывать приложение автоматически после успешного подключения CarPlay",
-                "Bring the app to the foreground after a successful CarPlay connection"))
         if (BuildConfig.WIRELESS_ENABLED) {
-        // Off by default: the tester wanted to choose when CarPlay takes the phone (2026-10-11).
-        setting(panel, auto, AUTO_WIRELESS, false, tr("Подключаться автоматически", "Connect automatically"),
-            tr("Автоматически запускать беспроводной CarPlay при старте программы",
-                "Start wireless CarPlay automatically when the app starts"))
-
-        // The hotspot name and password are made up by coorlay and never shown (user, 2026-10-13).
-        val network = panel.section(tr("Сеть Wi-Fi", "Wi-Fi network"))
-        setting(panel, network, WIFI_DIRECT, true, "Wi-Fi Direct",
-            tr("Использовать Wi-Fi Direct для беспроводного подключения (если отключено - используется подключение через точку доступа)",
-                "Use Wi-Fi Direct for the wireless connection (when off, the connection goes through the hotspot)"))
+            val wireless = panel.section("Wireless CarPlay")
+            panel.note(wireless, "Pair the iPhone in factory Bluetooth and enable the head-unit hotspot.")
+            setting(panel, wireless, AUTO_WIRELESS, true, "Reconnect automatically",
+                "Reconnect the iPhone after a successful wireless session.")
+            setting(
+                panel,
+                wireless,
+                "gocPersistent",
+                false,
+                "Keep Bluetooth transport ready",
+                "Experimental: reuse a healthy candidate until failure or head-unit shutdown",
+            ) {
+                panel.note(
+                    wireless,
+                    "Factory HFP/A2DP/AVRCP coexistence must be validated on this head unit before enabling this.",
+                )
+            }
+            panel.action("Hotspot setup", primary = true) {
+                hotspotSetup()
+            }
+            panel.action("Pair New iPhone") {
+                panel.close()
+                host.pairNewIphone()
+            }
+            panel.action("Restore Factory Bluetooth") {
+                panel.close()
+                host.restoreFactoryBluetooth()
+            }
         }
 
-        val usb = panel.section(tr("Подключение по USB", "USB connection"))
-        if (!BuildConfig.OMIT_POWER_SOURCE_UPDATE) setting(panel, usb, USB_CHARGING_LIMIT, defaultUsbChargingLimit(), tr("Зарядка iPhone до 1 А", "iPhone charging at 1 A"),
-            tr("Объявлять iPhone ток 1 А вместо 2,4 А. Действует со следующего подключения по USB.",
-                "Advertise 1 A to the iPhone instead of 2.4 A. Applies at the next USB connection."))
-        else panel.note(usb, tr("Объявление тока USB отключено.", "USB current advertisement is disabled."))
+        val usb = panel.section("USB connection")
+        if (!BuildConfig.OMIT_POWER_SOURCE_UPDATE) setting(panel, usb, USB_CHARGING_LIMIT, defaultUsbChargingLimit(), "iPhone charging at 1 A",
+            "Advertise 1 A to the iPhone instead of 2.4 A. Applies at the next USB connection.")
+        else panel.note(usb, "USB current advertisement is disabled.")
+        if (BuildConfig.WIRELESS_ENABLED) phoneSettings(panel)
+    }
+
+    private fun generalSettings(panel: CoorlayPanel) {
+        val startup = panel.section("Startup")
+        setting(panel, startup, "autoConnect", true, "Launch with vehicle",
+            "Launch CarPlay automatically when the head unit starts")
+        setting(
+            panel,
+            startup,
+            "autoOpenOnConnection",
+            true,
+            "Open on connection",
+            "Bring the app forward after CarPlay connects",
+        )
+        backgroundSettings(panel)
+        panel.note(
+            panel.section("Language"),
+            "Uses the vehicle system language.",
+        )
+    }
+
+    private fun aboutSettings(panel: CoorlayPanel) {
+        val packageInfo = try {
+            activity.packageManager.getPackageInfo(activity.packageName, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        val app = panel.section("Application")
+        panel.note(app, "Okavango CarPlay ${packageInfo?.versionName ?: "unknown"}")
+        panel.note(
+            app,
+            "Compatibility: VF12LQJ / Android 5.1.1 / MT6735 GOC",
+        )
+        panel.note(
+            panel.section("Credits"),
+            "Coorlay, xcertplay and MarioZero99/DiPlay-Geely-E01. " +
+                "VF12LQJ native work is stock-derived and build-specific.",
+        )
+    }
+
+    private fun hotspotSetup() {
+        val panel = CoorlayPanel(
+            activity,
+            "Hotspot setup",
+            "Factory E01 Wi-Fi details",
+        )
+        panel.backTo { open(Section.CONNECTION) }
+        val detected = runCatching {
+            LegacySoftAp.configuredFactorySettings(activity.applicationContext)
+        }.getOrNull()
+        val saved = HotspotSettings(
+            AirPlayPersistence.loadManualHotspotSsid(activity),
+            AirPlayPersistence.loadManualHotspotPassphrase(activity),
+        )
+        val settings = panel.section("Status and details")
+        val active = LegacySoftAp.isEnabled(activity.applicationContext) == true
+        panel.note(
+            settings,
+            if (active) "The factory hotspot is enabled."
+            else "The hotspot is off. Okavango will try to enable it automatically when connecting.",
+        )
+        val initial = detected ?: saved
+        val ssid = panel.field(settings, "SSID", initial.ssid)
+        val password = panel.field(
+            settings,
+            "Password",
+            initial.credential,
+            password = true,
+        )
+        var visible = false
+        panel.action("Show password", close = false) {
+            visible = !visible
+            password.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                if (visible) android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                else android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            password.setSelection(password.text?.length ?: 0)
+        }
+        panel.note(
+            settings,
+            "Band: selected automatically by the factory controller. The live hostapd channel is detected and is never hardcoded.",
+        )
+        panel.buttons(
+            settings,
+            "Detect factory hotspot" to {
+                val current = runCatching {
+                    LegacySoftAp.configuredFactorySettings(activity.applicationContext)
+                }.getOrNull()
+                if (current == null) {
+                    host.log(
+                        "Enable the factory hotspot, then detect it again.",
+                    )
+                } else {
+                    ssid.setText(current.ssid)
+                    password.setText(current.credential)
+                }
+            },
+            "Save and verify" to {
+                val entered = HotspotSettings(ssid.text.toString(), password.text.toString())
+                try {
+                    entered.validate()
+                    AirPlayPersistence.saveManualHotspotSsid(activity, entered.ssid)
+                    AirPlayPersistence.saveManualHotspotPassphrase(activity, entered.credential)
+                    AirPlayPersistence.saveManualHotspotSecurity(
+                        activity,
+                        com.coorlay.orchestration.ManualHotspotSecurity.WPA2,
+                    )
+                    if (active) LegacySoftAp.verify(
+                        runCatching {
+                            val wifi = activity.applicationContext
+                                .getSystemService(android.content.Context.WIFI_SERVICE)
+                                as android.net.wifi.WifiManager
+                            wifi.javaClass.getMethod("getWifiApConfiguration").invoke(wifi)
+                                as? android.net.wifi.WifiConfiguration
+                        }.getOrNull(),
+                        entered,
+                    )
+                    host.log("Hotspot details saved and verified.")
+                } catch (error: Throwable) {
+                    host.log(error.message ?: "Invalid hotspot settings")
+                }
+            },
+        )
+        panel.note(
+            settings,
+            "On VF12LQJ automatic hotspot activation depends on firmware permission. If unavailable, enable it in factory Wi-Fi settings.",
+        )
+        panel.show()
     }
 
     private fun displaySettings(panel: CoorlayPanel) {
-        val display = panel.section(tr("Экран приложения", "Application screen"))
+        val display = panel.section("Application screen")
         setting(
             panel,
             display,
             SETTINGS_FULL_SCREEN,
             true,
-            tr("Полный экран", "Full screen"),
-            tr("Скрыть нижнюю системную панель автомобиля во всех экранах приложения",
-                "Hide the vehicle bottom navigation bar across all app screens"),
+            "Full screen",
+            "Hide the vehicle bottom navigation bar across all app screens",
         ) { enabled ->
             panel.setFullScreen(enabled)
             host.refreshCarPlayResolution()
             if (host.carPlayActive) {
                 val reconnect = CoorlayPanel(activity,
-                    tr("Переподключение рекомендуется", "Reconnect recommended"),
-                    tr("Размер экрана изменён. Переподключите CarPlay, чтобы применить новое разрешение.",
-                        "The screen size changed. Reconnect CarPlay to apply the new resolution."),
+                    "Reconnect required",
+                    "The screen size changed. Reconnect CarPlay to apply the new resolution.",
                 )
-                reconnect.action(tr("Переподключить сейчас", "Reconnect now"), primary = true) {
+                reconnect.action("Reconnect now", primary = true) {
                     reconnect.close()
                     host.reconnectCarPlay()
                 }
-                reconnect.action(tr("Позже", "Later")) { }
+                reconnect.action("Later", primary = false) { }
                 reconnect.modal()
                 reconnect.show()
             }
         }
 
-        val zoom = panel.section(tr("Масштаб интерфейса", "CarPlay interface zoom"))
+        val appearance = panel.section("Day / Night")
+        val mode = host.prefs.getString(DayNightMode.MODE, "auto") ?: "auto"
+        val modeRows = mutableMapOf<String, View>()
+        fun chooseMode(value: String) {
+            host.prefs.edit().putString(DayNightMode.MODE, value).apply()
+            modeRows.forEach { (candidate, row) -> panel.chosen(row, candidate == value) }
+            host.vehicleSettingsChanged()
+        }
+        modeRows["auto"] = panel.choice(
+            appearance,
+            "Auto",
+            "Follow verified factory day/night state; local time is fallback",
+            mode == "auto",
+        ) { chooseMode("auto") }
+        modeRows["day"] = panel.choice(
+            appearance,
+            "Always Day",
+            "Keep CarPlay in day appearance",
+            mode == "day",
+        ) { chooseMode("day") }
+        modeRows["night"] = panel.choice(
+            appearance,
+            "Always Night",
+            "Keep CarPlay in night appearance",
+            mode == "night",
+        ) { chooseMode("night") }
+        modeRows["scheduled"] = panel.choice(
+            appearance,
+            "Scheduled",
+            "Use local head-unit time",
+            mode == "scheduled",
+        ) { chooseMode("scheduled") }
+        val dayStart = panel.field(
+            appearance,
+            "Day starts",
+            host.prefs.getString(DayNightMode.DAY_START, DayNightMode.DEFAULT_DAY_START)
+                ?: DayNightMode.DEFAULT_DAY_START,
+        )
+        val nightStart = panel.field(
+            appearance,
+            "Night starts",
+            host.prefs.getString(DayNightMode.NIGHT_START, DayNightMode.DEFAULT_NIGHT_START)
+                ?: DayNightMode.DEFAULT_NIGHT_START,
+        )
+        panel.action("Save schedule", close = false) {
+            host.prefs.edit()
+                .putString(DayNightMode.DAY_START, DayNightMode.parseTime(dayStart.text.toString()))
+                .putString(DayNightMode.NIGHT_START, DayNightMode.parseTime(nightStart.text.toString()))
+                .apply()
+            host.vehicleSettingsChanged()
+            host.log("Day/night schedule saved", display = false)
+        }
+
+        val zoom = panel.section("CarPlay interface zoom")
         val selected = host.prefs.getString("carPlayZoom", "medium") ?: "medium"
         val zoomRows = mutableMapOf<String, View>()
         fun choose(key: String, label: String) {
             host.prefs.edit().putString("carPlayZoom", key).apply()
-            host.log(tr("Масштаб интерфейса: $label", "Interface zoom: $label"), display = false)
+            host.log("Interface zoom: $label", display = false)
             zoomRows.forEach { (value, row) -> panel.chosen(row, value == key) }
             host.refreshCarPlayResolution()
             if (host.carPlayActive) host.reconnectCarPlay()
         }
-        zoomRows["small"] = panel.choice(zoom, tr("Малый", "Small"), tr("Крупные элементы интерфейса", "Larger CarPlay UI elements"),
-            selected == "small") { choose("small", tr("малый", "small")) }
-        zoomRows["medium"] = panel.choice(zoom, tr("Средний", "Medium"), tr("Текущий размер интерфейса", "Current CarPlay UI size"),
-            selected == "medium") { choose("medium", tr("средний", "medium")) }
-        zoomRows["large"] = panel.choice(zoom, tr("Крупный", "Large"), tr("Мелкие элементы, больше содержимого", "Smaller UI, more content"),
-            selected == "large") { choose("large", tr("крупный", "large")) }
+        zoomRows["small"] = panel.choice(zoom, "Small", "Larger CarPlay UI elements",
+            selected == "small") { choose("small", "small") }
+        zoomRows["medium"] = panel.choice(zoom, "Medium", "Current CarPlay UI size",
+            selected == "medium") { choose("medium", "medium") }
+        zoomRows["large"] = panel.choice(zoom, "Large", "Smaller UI, more content",
+            selected == "large") { choose("large", "large") }
+        panel.note(
+            zoom,
+            "Zoom changes physical display density while preserving the native 1920 × 720 video resolution.",
+        )
+
+        val fps = AirPlayPersistence.loadFps(activity)
+        val frameRate = panel.section("Frame rate")
+        val fpsRows = mutableMapOf<Int, View>()
+        listOf(30, 40, 50, 60).forEach { value ->
+            fpsRows[value] = panel.choice(
+                frameRate,
+                "$value fps",
+                if (value == 30) "Recommended for stability" else "",
+                fps == value,
+            ) {
+                AirPlayPersistence.saveFps(activity, value)
+                fpsRows.forEach { (candidate, row) -> panel.chosen(row, candidate == value) }
+                host.log("Frame rate preference=$value", display = false)
+                if (host.carPlayActive) host.reconnectCarPlay()
+            }
+        }
+        panel.note(
+            frameRate,
+            "Resolution is selected automatically for 1920 × 720. Video remains compatibility H.264.",
+        )
     }
 
     private fun audioSettings(panel: CoorlayPanel) {
-        val audio = panel.section(tr("Громкость", "Volume"))
-        panel.range(audio, tr("Музыка", "Music"), tr("Песни и мультимедиа", "Songs and media"),
+        val audio = panel.section("Volume")
+        panel.range(audio, "Music", "Songs and media",
             "audioMediaVolume", 100, 0, 150) {}
-        panel.range(audio, tr("Навигация", "Navigation"), tr("Голосовые подсказки навигатора", "Navigation voice prompts"),
+        panel.range(audio, "Navigation", "Navigation voice prompts",
             "audioNavigationVolume", 100, 0, 150) {}
-        panel.range(audio, tr("Siri и голос", "Siri and voice"), tr("Ответы Siri и голосовые сообщения", "Siri replies and voice prompts"),
+        panel.range(audio, "Siri and voice", "Siri replies and voice prompts",
             "audioSiriVolume", 100, 0, 150) {}
-        panel.range(audio, tr("Телефонные звонки", "Phone calls"), tr("Разговор и динамик звонка", "Call speech and earpiece"),
+        panel.range(audio, "Phone calls", "Call speech and earpiece",
             "audioCallVolume", 100, 0, 150) {}
+        panel.range(audio, "Ringtone", "Incoming call sound",
+            "audioRingtoneVolume", 100, 0, 150) {}
+        panel.range(
+            audio,
+            "Navigation ducking",
+            "Music level during guidance",
+            "audioNavigationDuckPercent",
+            35,
+            10,
+            100,
+        ) {}
 
-        val microphone = panel.section(tr("Микрофон", "Microphone"))
-        panel.range(microphone, tr("Усиление микрофона", "Microphone gain"),
-            tr("Увеличьте для тихих звонков и Siri", "Increase for quiet calls and Siri"),
+        val microphone = panel.section("Microphone")
+        panel.range(microphone, "Microphone gain",
+            "Increase for quiet calls and Siri",
             "audioMicGain", 100, 50, 250) { gain ->
-                host.log(tr("Усиление микрофона: $gain%", "Microphone gain: $gain%"), display = false)
+                host.log("Microphone gain: $gain%", display = false)
             }
-        panel.note(microphone, tr(
-            "Изменение вступает в силу при следующем звонке, Siri или сеансе записи.",
-            "Changes take effect on the next call, Siri or recording session.",
-        ))
+        panel.note(microphone, "Changes take effect on the next call, Siri or recording session.",)
     }
 
     private fun diagnosticsSettings(panel: CoorlayPanel) {
-        val logs = panel.section(tr("Журнал", "Journal"))
+        val logs = panel.section("Journal")
         panel.buttons(logs,
-            tr("Открыть журнал", "Open journal") to { panel.close(); showJournal() },
-            tr("Сохранить лог на флешку", "Save log to USB stick") to { panel.close(); chooseLogDirectory() },
-            tr("Очистить журнал", "Clear journal") to { panel.close(); confirmClearPreviousJournal() }, primary = 1)
-        val details = panel.section(tr("Подробности", "Details"))
-        setting(panel, details, DETAILED_LOGS, BuildConfig.DETAILED_LOGS_DEFAULT, tr("Подробный журнал", "Detailed journal"),
-            tr("Пакеты, FPS, счётчики Wi-Fi и журнал штатного Bluetooth. Включайте только для поиска сбоя; действует со следующего подключения",
-                "Packets, FPS, Wi-Fi counters and the built-in Bluetooth log. Turn on only to find a failure; applies from the next connection"))
+            "Open journal" to { panel.close(); showJournal() },
+            "Save log to USB stick" to { panel.close(); chooseLogDirectory() },
+            "Clear journal" to { panel.close(); confirmClearPreviousJournal() }, primary = 1)
+        val goc = panel.section("GOC/serial readiness")
+        panel.note(goc, "Read-only: gocsdk process, SerialPort, reserved sockets and Binder availability. No commands are sent.",)
+        panel.action("Probe GOC/serial", primary = true) {
+            journal.execute {
+                val report = OemBluetoothDiagnostics.gocRuntimeReport(activity.applicationContext)
+                report.lineSequence().forEach { host.log(it, display = false) }
+                host.log("GOC/serial probe complete; native activation remains disabled", display = true)
+            }
+        }
+        panel.action("Read factory Bluetooth state", primary = false) {
+            val executor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "coorlay-bt-read").apply { isDaemon = true }
+            }
+            executor.execute {
+                val result = OemBluetoothControl.readSnapshot(activity.applicationContext)
+                host.log("FACTORY BT READ " + result.describe(), display = true)
+                android.util.Log.i("coorlay-bt", "FACTORY BT READ " + result.describe())
+                executor.shutdown()
+            }
+        }
+        val wireless = panel.section("Wireless transport")
+        panel.note(
+            wireless,
+            E01GocLifecycle.diagnostic(),
+        )
+        panel.action("Restore factory Bluetooth", primary = false) {
+            E01GocLifecycle.requestRestore(activity.applicationContext)
+            host.log(
+                "Factory Bluetooth restoration requested.",
+            )
+        }
+        panel.action("Export Bluetooth test results", primary = false) {
+            chooseLogDirectory()
+        }
+        val details = panel.section("Details")
+        setting(panel, details, DETAILED_LOGS, BuildConfig.DETAILED_LOGS_DEFAULT, "Detailed journal",
+            "Packets, FPS, Wi-Fi counters and the built-in Bluetooth log. Turn on only to find a failure; applies from the next connection")
         val selected = host.displaySelection()
-        panel.note(details, tr("Сейчас", "Now") + ": CarPlay ${selected.video.width} × ${selected.video.height}, " +
-            tr("30 кадров/с (экран ${selected.viewport.width} × ${selected.viewport.height})",
-                "30 fps (screen ${selected.viewport.width} × ${selected.viewport.height})"))
+        panel.note(details, "Now" + ": CarPlay ${selected.video.width} × ${selected.video.height}, " +
+            "${AirPlayPersistence.loadFps(activity)} fps (screen ${selected.viewport.width} × ${selected.viewport.height})",)
     }
     /** Folders with pictures: the remembered one and the storage roots (USB sticks first). */
     private fun chooseWallpaper() {
@@ -432,12 +675,12 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 if (host.destroyed) return@runOnUiThread
                 val remembered = host.prefs.getString("wallpaperDirectory", null)?.let(::File)
                 val locations = (listOfNotNull(remembered) + roots).distinctBy { it.absolutePath }
-                val panel = CoorlayPanel(activity, tr("Фоновая картинка", "Background picture"),
-                    tr("Картинка для главного экрана и меню: JPG, PNG, WEBP, BMP", "Picture for the home screen and menus: JPG, PNG, WEBP, BMP"))
-                panel.backTo { open(Section.BACKGROUND) }
-                locations.forEach { location -> panel.item(location.absolutePath, tr("Открыть папку", "Open folder")) { browseWallpapers(location) } }
-                panel.item(tr("Выбрать другую папку", "Choose another folder"), tr("Обзор памяти устройства", "Browse device storage")) { browseWallpapers(File("/mnt")) }
-                if (CoorlayWallpaper.isCustom(activity)) panel.action(tr("Стандартный фон", "Standard background")) { resetWallpaper() }
+                val panel = CoorlayPanel(activity, "Background picture",
+                    "Picture for the home screen and menus: JPG, PNG, WEBP, BMP")
+                panel.backTo { open(Section.GENERAL) }
+                locations.forEach { location -> panel.item(location.absolutePath, "Open folder") { browseWallpapers(location) } }
+                panel.item("Choose another folder", "Browse device storage") { browseWallpapers(File("/mnt")) }
+                if (CoorlayWallpaper.isCustom(activity)) panel.action("Standard background") { resetWallpaper() }
                 panel.show()
             }
         }
@@ -450,18 +693,18 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             activity.runOnUiThread {
                 if (host.destroyed) return@runOnUiThread
                 val parent = directory.parentFile
-                val panel = CoorlayPanel(activity, tr("Фоновая картинка", "Background picture"), directory.absolutePath)
+                val panel = CoorlayPanel(activity, "Background picture", directory.absolutePath)
                 panel.backTo { chooseWallpaper() }
-                if (parent != null) panel.item(tr("‹  На уровень выше", "‹  Up one level")) { browseWallpapers(parent) }
-                images.forEach { image -> panel.item(image.name, tr("${image.length() / 1024} КБ · сделать фоном", "${image.length() / 1024} KB · set as background")) { applyWallpaper(image) } }
-                folders.forEach { folder -> panel.item(folder.name, tr("Открыть папку", "Open folder")) { browseWallpapers(folder) } }
-                if (images.isEmpty() && folders.isEmpty()) panel.message(tr("Здесь нет картинок JPG, PNG, WEBP, BMP и вложенных папок.", "No JPG, PNG, WEBP or BMP pictures or subfolders here."))
-                panel.action(tr("Ввести путь", "Enter path")) {
-                    val entry = CoorlayPanel(activity, tr("Папка с картинками", "Picture folder"))
+                if (parent != null) panel.item("‹  Up one level") { browseWallpapers(parent) }
+                images.forEach { image -> panel.item(image.name, "${image.length() / 1024} KB · set as background") { applyWallpaper(image) } }
+                folders.forEach { folder -> panel.item(folder.name, "Open folder") { browseWallpapers(folder) } }
+                if (images.isEmpty() && folders.isEmpty()) panel.message("No JPG, PNG, WEBP or BMP pictures or subfolders here.")
+                panel.action("Enter path") {
+                    val entry = CoorlayPanel(activity, "Picture folder")
                     entry.backTo { browseWallpapers(directory) }
-                    val card = entry.section(tr("Путь к папке", "Folder path"))
-                    val path = entry.field(card, tr("Расположение", "Location"), directory.absolutePath)
-                    entry.action(tr("Открыть", "Open"), primary = true) { browseWallpapers(File(path.text.toString())) }
+                    val card = entry.section("Folder path")
+                    val path = entry.field(card, "Location", directory.absolutePath)
+                    entry.action("Open", primary = true) { browseWallpapers(File(path.text.toString())) }
                     entry.show()
                 }
                 panel.show()
@@ -470,7 +713,7 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     }
     /** On success the picker is already closed: the driver sees the new background on the home screen. */
     private fun applyWallpaper(image: File) {
-        host.log(tr("Фон: установка ${image.name}…", "Background: installing ${image.name}…"))
+        host.log("Background: installing ${image.name}…")
         val metrics = activity.resources.displayMetrics
         val width = metrics.widthPixels; val height = metrics.heightPixels
         storageTasks.execute {
@@ -479,19 +722,19 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 null
             } catch (failure: Exception) { failure.message ?: failure.javaClass.simpleName }
             // A huge photo can still exhaust the head unit's memory; the old background stays.
-            catch (_: OutOfMemoryError) { tr("картинка слишком большая для памяти магнитолы", "the picture is too large for the head unit's memory") }
+            catch (_: OutOfMemoryError) { "the picture is too large for the head unit's memory" }
             activity.runOnUiThread {
                 if (error == null) {
                     host.prefs.edit().putString("wallpaperDirectory", image.parent).apply()
                     CoorlayWallpaper.changed()
                     host.wallpaperChanged()
-                    host.log(tr("Фон изменён", "Background changed") + ": ${image.name}")
+                    host.log("Background changed" + ": ${image.name}")
                 } else {
-                    host.log(tr("Не удалось установить фон ${image.name}: $error", "Could not set background ${image.name}: $error"))
-                    if (!host.destroyed) CoorlayPanel(activity, tr("Фоновая картинка", "Background picture"), tr("Фон не изменён", "Background not changed")).apply {
-                        message("${image.absolutePath}\n$error\n" + tr("Выберите другую картинку JPG или PNG.", "Choose another JPG or PNG picture."))
+                    host.log("Could not set background ${image.name}: $error")
+                    if (!host.destroyed) CoorlayPanel(activity, "Background picture", "Background not changed").apply {
+                        message("${image.absolutePath}\n$error\n" + "Choose another JPG or PNG picture.")
                         backTo { image.parentFile?.let(::browseWallpapers) }
-                        action(tr("Понятно", "OK"), primary = true) { }; show()
+                        action("OK", primary = true) { }; show()
                     }
                 }
             }
@@ -500,25 +743,25 @@ internal class SettingsScreens(private val activity: Activity, private val host:
     private fun resetWallpaper() {
         CoorlayWallpaper.reset(activity)
         host.wallpaperChanged()
-        host.log(tr("Восстановлен стандартный фон", "Standard background restored"))
+        host.log("Standard background restored")
     }
     fun showJournal() {
         val text = journal.text()
-        val panel = CoorlayPanel(activity, tr("Журнал подключения", "Connection journal"), tr("Последние события CarPlay", "Recent CarPlay events"))
+        val panel = CoorlayPanel(activity, "Connection journal", "Recent CarPlay events")
         panel.backTo { open(Section.DIAGNOSTICS) }
         val view = panel.label(text, 14f).apply {
             setTextIsSelectable(true); typeface = android.graphics.Typeface.MONOSPACE
             background = CoorlayStyle.surface(activity); setPadding(dp(20), dp(16), dp(20), dp(16))
         }
         panel.body.addView(view)
-        panel.action(tr("Обновить", "Refresh"), close = false) {
+        panel.action("Refresh", close = false) {
             host.recordUsbDiagnostics()
             host.probeBluetoothForDiagnostics { snapshot -> if (!host.destroyed && panel.dialog.isShowing) {
                 host.bluetoothSnapshot = snapshot; host.log(snapshot.describe())
                 view.text = journal.text()
             } }
         }
-        panel.action(tr("Сохранить лог", "Save log"), primary = true) { chooseLogDirectory() }
+        panel.action("Save log", primary = true) { chooseLogDirectory() }
         panel.scrollToEnd()
         panel.show()
     }
@@ -529,22 +772,20 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             val size = if (previous.exists()) previous.length() else 0L
             activity.runOnUiThread {
                 if (host.destroyed) return@runOnUiThread
-                val panel = CoorlayPanel(activity, tr("Очистить журнал", "Clear journal"), tr("Записи прежних запусков CarPlay", "Entries of earlier CarPlay runs"))
+                val panel = CoorlayPanel(activity, "Clear journal", "Entries of earlier CarPlay runs")
                 panel.backTo { open(Section.DIAGNOSTICS) }
                 if (size == 0L) {
-                    panel.message(tr("Прошлый журнал пуст.", "The previous journal is empty."))
-                    panel.action(tr("Готово", "Done"), primary = true) { }
+                    panel.message("The previous journal is empty.")
+                    panel.action("Done", primary = true) { }
                 } else {
-                    panel.message(tr("Будет удалено ${size / 1024} КБ записей прежних запусков. " +
-                        "Журнал текущего запуска сохранится. Отменить удаление нельзя.",
-                        "${size / 1024} KB of entries from earlier runs will be deleted. " +
-                        "The current run's journal is kept. This cannot be undone."))
-                    panel.action(tr("Очистить", "Clear"), danger = true) {
+                    panel.message("${size / 1024} KB of entries from earlier runs will be deleted. " +
+                        "The current run's journal is kept. This cannot be undone.")
+                    panel.action("Clear", danger = true) {
                         // On the journal worker, so a concurrent rotation cannot recreate the file midway.
                         journal.execute {
                             val deleted = !previous.exists() || previous.delete()
-                            host.log(if (deleted) tr("Прошлый журнал очищен (${size / 1024} КБ)", "Previous journal cleared (${size / 1024} KB)")
-                                else tr("Не удалось очистить прошлый журнал", "Could not clear the previous journal"))
+                            host.log(if (deleted) "Previous journal cleared (${size / 1024} KB)"
+                                else "Could not clear the previous journal")
                         }
                     }
                 }
@@ -553,12 +794,11 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         }
     }
     private fun chooseLogDirectory() {
-        host.log(tr("Выбор папки для сохранения лога", "Choosing a folder for the log"))
+        host.log("Choosing a folder for the log")
         if (exportRunning) {
-            CoorlayPanel(activity, tr("Сохранить лог", "Save log"), tr("Сохранение уже идёт", "Saving is already in progress")).apply {
-                message(tr("Предыдущий лог ещё записывается на флешку. Дождитесь сообщения «Лог сохранён» и повторите.",
-                    "The previous log is still being written to the USB stick. Wait for «Log saved» and try again."))
-                action(tr("Понятно", "OK"), primary = true) { }; show()
+            CoorlayPanel(activity, "Save log", "Saving is already in progress").apply {
+                message("The previous log is still being written to the USB stick. Wait for «Log saved» and try again.")
+                action("OK", primary = true) { }; show()
             }
             return
         }
@@ -568,10 +808,10 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                 if (host.destroyed) return@runOnUiThread
                 val remembered = host.prefs.getString("logDirectory", null)?.let(::File)
                 val locations = (listOfNotNull(remembered) + roots).distinctBy { it.absolutePath }
-                val panel = CoorlayPanel(activity, tr("Сохранить лог", "Save log"), tr("Выберите флешку или внутреннюю память", "Choose a USB stick or internal storage"))
+                val panel = CoorlayPanel(activity, "Save log", "Choose a USB stick or internal storage")
                 panel.backTo { settingsMenu() }
-                locations.forEach { location -> panel.item(location.absolutePath, tr("Открыть папку", "Open folder")) { browseLogDirectory(location) } }
-                panel.item(tr("Выбрать другую папку", "Choose another folder"), tr("Обзор памяти устройства", "Browse device storage")) { browseLogDirectory(File("/mnt")) }
+                locations.forEach { location -> panel.item(location.absolutePath, "Open folder") { browseLogDirectory(location) } }
+                panel.item("Choose another folder", "Browse device storage") { browseLogDirectory(File("/mnt")) }
                 panel.show()
             }
         }
@@ -582,20 +822,20 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             activity.runOnUiThread {
                 if (host.destroyed) return@runOnUiThread
                 val parent = directory.parentFile
-                val panel = CoorlayPanel(activity, tr("Папка для лога", "Log folder"), directory.absolutePath)
+                val panel = CoorlayPanel(activity, "Log folder", directory.absolutePath)
                 panel.backTo { chooseLogDirectory() }
-                if (parent != null) panel.item(tr("‹  На уровень выше", "‹  Up one level")) { browseLogDirectory(parent) }
-                folders.forEach { folder -> panel.item(folder.name, tr("Открыть папку", "Open folder")) { browseLogDirectory(folder) } }
-                if (folders.isEmpty()) panel.message(tr("В этой папке нет вложенных каталогов. Можно сохранить лог сюда.", "This folder has no subfolders. The log can be saved here."))
-                panel.action(tr("Ввести путь", "Enter path")) {
-                    val entry = CoorlayPanel(activity, tr("Папка флешки или памяти", "USB stick or storage folder"))
+                if (parent != null) panel.item("‹  Up one level") { browseLogDirectory(parent) }
+                folders.forEach { folder -> panel.item(folder.name, "Open folder") { browseLogDirectory(folder) } }
+                if (folders.isEmpty()) panel.message("This folder has no subfolders. The log can be saved here.")
+                panel.action("Enter path") {
+                    val entry = CoorlayPanel(activity, "USB stick or storage folder")
                     entry.backTo { browseLogDirectory(directory) }
-                    val card = entry.section(tr("Путь к папке", "Folder path"))
-                    val path = entry.field(card, tr("Расположение", "Location"), directory.absolutePath)
-                    entry.action(tr("Открыть", "Open"), primary = true) { browseLogDirectory(File(path.text.toString())) }
+                    val card = entry.section("Folder path")
+                    val path = entry.field(card, "Location", directory.absolutePath)
+                    entry.action("Open", primary = true) { browseLogDirectory(File(path.text.toString())) }
                     entry.show()
                 }
-                panel.action(tr("Сохранить сюда", "Save here"), primary = true) { saveLog(directory) }
+                panel.action("Save here", primary = true) { saveLog(directory) }
                 panel.show()
             }
         }
@@ -621,16 +861,15 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         }
     }
     /** While the stick is written: a turning mark and «do not remove the stick»; Back closes it, the writing goes on. */
-    private fun savingPanel(): CoorlayPanel = CoorlayPanel(activity, tr("Сохранение лога…", "Saving the log…")).apply {
+    private fun savingPanel(): CoorlayPanel = CoorlayPanel(activity, "Saving the log…").apply {
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         row.addView(BusySpinner(activity), LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(16) })
-        row.addView(label(tr("Не вынимайте флешку", "Do not remove the USB stick"), 20f, true))
+        row.addView(label("Do not remove the USB stick", 20f, true))
         body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         show()
     }
     private fun saveLog(directory: File, quiet: Boolean = false) {
-        host.log(tr("Сохранение лога: ${directory.absolutePath}… Не вынимайте флешку до сообщения «Лог сохранён».",
-            "Saving log: ${directory.absolutePath}… Do not remove the USB stick until «Log saved»."), display = !quiet)
+        host.log("Saving log: ${directory.absolutePath}… Do not remove the USB stick until «Log saved».", display = !quiet)
         val progress = if (quiet) null else savingPanel()
         fun finished(show: () -> Unit) = activity.runOnUiThread {
             progress?.close()
@@ -651,21 +890,21 @@ internal class SettingsScreens(private val activity: Activity, private val host:
                     val reportMs = SystemClock.uptimeMillis() - started
                     host.log("Log report written: ${file.absolutePath} (${file.length()} bytes) tookMs=$reportMs", display = false)
                     val headUnit = copyHeadUnitLogs(file)
-                    // Only now: «Лог сохранён» used to appear before the KC2Log copies, while the stick was still written.
-                    host.log(tr("Лог сохранён: ${file.absolutePath} (${file.length()} байт)", "Log saved: ${file.absolutePath} (${file.length()} bytes)") +
+                    // Show saved only after KC2Log copies finish writing.
+                    host.log("Log saved: ${file.absolutePath} (${file.length()} bytes)" +
                         " reportMs=$reportMs totalMs=${SystemClock.uptimeMillis() - started}", display = !quiet || !host.videoActive)
                     finished {
-                        CoorlayPanel(activity, tr("Лог сохранён", "Log saved"), tr("Файлы готовы к переносу", "The files are ready to copy")).apply {
+                        CoorlayPanel(activity, "Log saved", "The files are ready to copy").apply {
                             message((listOf(file.absolutePath) + headUnit.map { it.absolutePath }).joinToString("\n"))
-                            action(tr("Готово", "Done"), primary = true) { }; show()
+                            action("Done", primary = true) { }; show()
                         }
                     }
                 } catch (error: Exception) {
-                    host.log(tr("Не удалось сохранить лог", "Could not save the log") + ": ${error.javaClass.simpleName}: ${error.message}")
+                    host.log("Could not save the log" + ": ${error.javaClass.simpleName}: ${error.message}")
                     finished {
-                        CoorlayPanel(activity, tr("Не удалось сохранить лог", "Could not save the log")).apply {
-                            message("${directory.absolutePath}\n${error.message}\n" + tr("Выберите доступную папку флешки или внутреннюю память.", "Choose a writable folder on the USB stick or internal storage."))
-                            action(tr("Понятно", "OK"), primary = true) { }; show()
+                        CoorlayPanel(activity, "Could not save the log").apply {
+                            message("${directory.absolutePath}\n${error.message}\n" + "Choose a writable folder on the USB stick or internal storage.")
+                            action("OK", primary = true) { }; show()
                         }
                     }
                 } finally {
@@ -678,14 +917,14 @@ internal class SettingsScreens(private val activity: Activity, private val host:
 
 /** A phone the driver picked in settings; the old "phone" key also held automatic picks and is ignored. */
 internal const val CHOSEN_PHONE = "chosenPhone"
-/** Wireless attempts without a press; separate from autostart and off by default since 2026-10-11. */
+/** Wireless attempts without a press; separate from vehicle autostart. */
 internal const val AUTO_WIRELESS = "autoWireless"
 /**
  * Wireless CarPlay over Wi-Fi Direct (on by default since 2026-10-13) or, when off, over the head-unit hotspot. A new key:
  * the old "manual" switch (hotspot, on by default) is no longer read.
  */
 internal const val WIFI_DIRECT = "wifiDirect"
-internal fun hotspotMode(prefs: SharedPreferences) = !prefs.getBoolean(WIFI_DIRECT, true)
+internal fun hotspotMode(prefs: SharedPreferences) = BuildConfig.WIRELESS_ENABLED || !prefs.getBoolean(WIFI_DIRECT, true)
 internal const val USB_CHARGING_LIMIT = "usbChargingLimit"
 internal fun defaultUsbChargingLimit(firmware: String = android.os.Build.DISPLAY.orEmpty()) =
     firmware.contains(".H50.", ignoreCase = true)

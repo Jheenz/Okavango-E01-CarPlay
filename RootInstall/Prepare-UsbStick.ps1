@@ -1,42 +1,38 @@
 ﻿<#
 .SYNOPSIS
-    Готовит флешку для установки coorlay с root на ГУ Geely Coolray (см. ROOT-INSTALL.md).
+    Prepares a USB drive for the coorlay root installer on a Geely Coolray head unit.
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E:
-    Копирует установщик и самый новый coorlay-*.apk из папки Release на флешку E:.
+    Copies the installer and the newest coorlay-*.apk from Release to drive E:.
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E: -Apk ..\..\coorlay-1.0.0.apk
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E: -Mode WifiDirect
-    Только исправление Wi-Fi Direct: coorlay не устанавливается и не обновляется, APK на флешку не кладётся.
+    Applies only the Wi-Fi Direct fix without installing or updating the APK.
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E: -Mode Restore
-    Вернуть исходный p2p_supplicant.conf (отменить исправление Wi-Fi Direct) и убрать файл Wi-Fi Direct, если его
-    добавил coorlay (-Mode WifiDirectEnable); coorlay не трогается.
+    Restores the original p2p_supplicant.conf and removes the added Wi-Fi Direct feature file.
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E: -Mode WifiDirectEnable
-    Для прошивок без Wi-Fi Direct (05.07.06000.H50): добавить android.hardware.wifi.direct.xml в /system и исправить
-    Wi-Fi Direct. На H50.00032 также исправляет события wpa_supplicant.
-    Пишет в /system и действует после выключения и включения зажигания. Отмена — -Mode Restore.
+    For firmware without Wi-Fi Direct (05.07.06000.H50), adds the Android feature file and fixes Wi-Fi Direct.
+    H50.00032 also receives the wpa_supplicant event fix. Reboot by cycling ignition after completion.
 
 .EXAMPLE
     .\Prepare-UsbStick.ps1 -Drive E: -Mode Dump
-    Только скопировать штатные KC2_popview, KC2_btphoneApp, KC2_btphone и /system/framework на флешку
-    (coorlay\dump, около 90 МБ). На магнитоле ничего не меняется.
+    Copies the factory system apps and framework to the USB drive without changing the head unit.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Drive,
-    # Full — установить/обновить coorlay и исправить Wi-Fi Direct; WifiDirect — только исправление;
-    # Restore — только вернуть исходную настройку Wi-Fi Direct; Dump — только копии штатных приложений на флешку;
-    # WifiDirectEnable — добавить в прошивку файл Wi-Fi Direct (H50) и исправить Wi-Fi Direct.
+    # Full installs/updates coorlay and fixes Wi-Fi Direct. WifiDirect applies only that fix.
+    # Restore rolls the fix back. Dump copies factory apps. WifiDirectEnable adds the H50 feature file.
     [ValidateSet('Full', 'WifiDirect', 'Restore', 'Dump', 'WifiDirectEnable')][string]$Mode = 'Full',
     [string]$Apk,
-    # Переименовать чужую папку-триггер (например, от CommunityFull) вместо остановки.
+    # Rename a foreign trigger folder instead of stopping.
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -45,18 +41,18 @@ $entryScript = 'd4ad0e797c738a44a9dd1b9231d201e8374dfda2.sh'
 $source = Join-Path $PSScriptRoot 'usb'
 
 $letter = $Drive.TrimEnd(':', '\')
-if ($letter.Length -ne 1) { throw "Укажите букву диска флешки, например -Drive E:" }
+if ($letter.Length -ne 1) { throw "Specify the removable drive letter, for example -Drive E:" }
 $volume = Get-Volume -DriveLetter $letter
-if ($volume.DriveType -ne 'Removable') { throw "$($letter): не съёмный диск ($($volume.DriveType)). Укажите флешку." }
-if ($volume.FileSystem -ne 'FAT32') { Write-Warning "Файловая система $($volume.FileSystem); ГУ надёжнее всего читает FAT32." }
+if ($volume.DriveType -ne 'Removable') { throw "$($letter): is not a removable drive ($($volume.DriveType))." }
+if ($volume.FileSystem -ne 'FAT32') { Write-Warning "Filesystem is $($volume.FileSystem); FAT32 is the most reliable format for this head unit." }
 $root = "$($letter):\"
 
 $installApp = $Mode -eq 'Full'
-if ($Apk -and -not $installApp) { throw "-Apk нужен только для -Mode Full" }
+if ($Apk -and -not $installApp) { throw "-Apk is only valid with -Mode Full" }
 if ($installApp -and -not $Apk) {
     $Apk = Get-ChildItem (Join-Path $PSScriptRoot '..') -Filter 'coorlay-*.apk' |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
-    if (-not $Apk) { throw "Не найден coorlay-*.apk в папке Release; укажите -Apk <путь>" }
+    if (-not $Apk) { throw "No coorlay-*.apk was found in Release; provide -Apk <path>" }
 }
 if ($installApp) { $Apk = (Resolve-Path $Apk).Path }
 
@@ -67,11 +63,11 @@ if (Test-Path $target) {
     $same = (Test-Path $theirs) -and ((Get-Content $theirs -Raw) -match 'coorlay root installer')
     if (-not $same) {
         if (-not $Force) {
-            throw "На флешке уже есть другая папка $entry (например, CommunityFull). Возьмите отдельную флешку или запустите с -Force: старая папка будет переименована."
+            throw "The drive already has a different $entry folder. Use a separate drive or -Force to rename it."
         }
         $old = "$entry-old-$(Get-Date -Format yyyyMMdd-HHmmss)"
         Rename-Item $target $old
-        Write-Host "Чужая папка-триггер переименована в $old"
+        Write-Host "Foreign trigger folder renamed to $old"
     }
 }
 $used = Join-Path $root "_$entry"
@@ -98,14 +94,14 @@ $lines = (Get-Content (Join-Path $source 'coorlay\install.conf')) | ForEach-Obje
 
 Write-Host ""
 $what = @{
-    'Full'             = 'установка/обновление coorlay и исправление Wi-Fi Direct'
-    'WifiDirect'       = 'только исправление Wi-Fi Direct (coorlay не трогается)'
-    'Restore'          = 'только возврат исходной настройки Wi-Fi Direct (coorlay не трогается)'
-    'Dump'             = 'только копии штатных popview/btphoneApp/btphone и framework в coorlay\dump (магнитола не меняется)'
-    'WifiDirectEnable' = 'добавление файла Wi-Fi Direct в прошивку (H50) и исправление Wi-Fi Direct; после — выключить и включить зажигание'
+    'Full'             = 'install/update coorlay and apply the Wi-Fi Direct fix'
+    'WifiDirect'       = 'Wi-Fi Direct fix only'
+    'Restore'          = 'restore the original Wi-Fi Direct configuration'
+    'Dump'             = 'copy factory popview, Bluetooth and framework files without modifying the head unit'
+    'WifiDirectEnable' = 'add the H50 Wi-Fi Direct feature file and apply the fix; cycle ignition afterward'
 }[$Mode]
-Write-Host "Флешка $root готова: $what"
-Write-Host "  $entry\$entryScript  — запускается прошивкой от root"
-Write-Host "  coorlay\install.sh, h50-wifi-direct.sh, install.conf — установщик и его настройки"
+Write-Host "Drive $root is ready: $what"
+Write-Host "  $entry\$entryScript  - launched by the firmware as root"
+Write-Host "  coorlay\install.sh, h50-wifi-direct.sh, install.conf - installer and settings"
 if ($installApp) { Write-Host "  coorlay\$(Split-Path $Apk -Leaf)" }
-Write-Host "Журнал появится в coorlay\logs. Порядок установки — в ROOT-INSTALL.md."
+Write-Host "Logs will appear in coorlay\logs. Installation instructions: ROOT-INSTALL.en.md."

@@ -1,7 +1,5 @@
 # coorlay 1.0.4 setup and first connection
 
-[Русский](ROOT-INSTALL.md) · **English**
-
 ## 1. Check your head unit software version
 
 1. Park the car and set the parking brake. Stay parked while setting up and testing CarPlay.
@@ -71,5 +69,3 @@ Record the full head unit software version, iPhone model, iOS version, and conne
 ---
 
 [Download coorlay 1.0.4](https://github.com/otnep/coorlay/releases/tag/v1.0.4) · [Download the experimental H50.00032 kit](https://github.com/otnep/coorlay/releases/tag/v1.0.4-h50-wifi-direct-v9)
-
-[Technical guide in Russian](TECHNICAL.md)

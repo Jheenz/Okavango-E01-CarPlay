@@ -87,8 +87,54 @@ class CoorlayHomeViewTest {
             assertEquals("Back to CarPlay", connect.text.toString())
             connect.performClick()
             assertEquals(listOf(1, 1), calls)
+            val wireless = buttons(home).singleOrNull { it.text == "Wireless connection" }
+            if (BuildConfig.WIRELESS_ENABLED) {
+                assertNotNull(wireless)
+                assertTrue(wireless!!.left < connect.left)
+                wireless!!.performClick()
+                home.carPlayRunning(true)
+                assertEquals(View.GONE, wireless.visibility)
+                connect.performClick()
+                assertEquals(listOf(1, 1, 0, 0), calls)
+            } else assertNull(wireless)
             home.carPlayRunning(null)
+            wireless?.let { assertEquals(View.VISIBLE, it.visibility) }
             assertEquals("Connect via USB", connect.text.toString())
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @Test fun homeShowsLiveStatusAndSynchronizedQuickControls() {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var auto: Boolean? = null
+            var fullscreen: Boolean? = null
+            var zoom: String? = null
+            val home = CoorlayHomeView(
+                RuntimeEnvironment.getApplication(),
+                (0..3).map { { Unit } },
+                autoConnectChanged = { auto = it },
+                fullscreenChanged = { fullscreen = it },
+                zoomChanged = { zoom = it },
+            )
+            home.updateConnectionStatus(
+                CoorlayHomeView.BluetoothStatus.CONNECTED,
+                "Dock’s iPhone",
+                CoorlayHomeView.HotspotStatus.ACTIVE,
+            )
+            val text = views(home).filterIsInstance<TextView>().map { it.text.toString() }
+            assertTrue(text.contains("Connected"))
+            assertTrue(text.contains("Dock’s iPhone"))
+            assertTrue(text.contains("Active"))
+            val toggles = views(home).filterIsInstance<Switch>()
+            toggles[0].isChecked = false
+            toggles[1].isChecked = false
+            buttons(home).single { it.text == "Large" }.performClick()
+            assertEquals(false, auto)
+            assertEquals(false, fullscreen)
+            assertEquals("large", zoom)
         } finally {
             Locale.setDefault(originalLocale)
         }
@@ -109,7 +155,6 @@ class CoorlayHomeViewTest {
             override fun log(message: String, display: Boolean) {}
             override fun cancelPreflight() {}
             override fun stopSession() {}
-            override fun enableBluetooth() {}
             override fun probeBluetooth(done: (BluetoothSnapshot) -> Unit) {}
             override fun cancelBluetoothProbe() {}
             override fun probeBluetoothForDiagnostics(done: (BluetoothSnapshot) -> Unit) {}
@@ -117,8 +162,10 @@ class CoorlayHomeViewTest {
             override fun recordUsbDiagnostics() {}
             override fun wallpaperChanged() {}
             override fun vehicleSettingsChanged() {}
-            override fun refreshCarPlayResolution() {}
+            override fun pairNewIphone() {}
+            override fun restoreFactoryBluetooth() {}
             override val carPlayActive = false
+            override fun refreshCarPlayResolution() {}
             override fun reconnectCarPlay() {}
         }
         val settings = SettingsScreens(activity, host, journal)

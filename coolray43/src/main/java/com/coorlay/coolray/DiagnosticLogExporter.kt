@@ -215,7 +215,7 @@ object DiagnosticLogExporter {
     }
 
     fun save(context: Context, directory: File, bluetooth: BluetoothSnapshot?): File {
-        require(directory.isDirectory) { tr("Папка не существует", "The folder does not exist") + ": ${directory.absolutePath}" }
+        require(directory.isDirectory) { "The folder does not exist" + ": ${directory.absolutePath}" }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
         val destination = File(directory, "carplay-$stamp.txt")
         try {
@@ -229,13 +229,15 @@ object DiagnosticLogExporter {
                 section("Settings", ConnectionDiagnostics.settings(context).joinToString("\n"))
                 section("Bluetooth", bluetooth?.describe() ?: "Bluetooth diagnostics not finished")
                 section("Built-in Neusoft Bluetooth", OemBluetoothDiagnostics.collect(context))
+                section("VF12LQJ GOC/serial read-only probe", OemBluetoothDiagnostics.gocRuntimeReport(context))
                 section("Wi-Fi and head-unit hotspot", ConnectionDiagnostics.wifi(context).joinToString("\n"))
                 section("USB now", ConnectionDiagnostics.usb(context).joinToString("\n"))
                 section("System and network", system(context))
                 section("CPU load (1 s)", cpuLoad())
                 // Newest first: a report cut short (drive pulled early) must still hold the latest run.
                 for ((name, limit) in listOf("connection-journal.txt" to Long.MAX_VALUE,
-                        "connection-journal.previous.txt" to PREVIOUS_JOURNAL_TAIL_BYTES)) {
+                        "connection-journal.previous.txt" to PREVIOUS_JOURNAL_TAIL_BYTES,
+                        ConnectionJournal.SESSION_JOURNAL to Long.MAX_VALUE)) {
                     val journal = File(context.filesDir, name)
                     if (journal.exists()) {
                         writer.write("\n===== App journal ($name) =====\n")

@@ -16,6 +16,7 @@ import com.coorlay.transport.Iap2WirelessSecurity
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -34,15 +35,32 @@ class ManualHotspotManager(context: Context, private val ssid: String, private v
             for (iface in interfaces.filter { it.isUp && !it.isLoopback &&
                 (it.name.startsWith("wlan") || it.name.startsWith("ap") || it.name.startsWith("p2p")) }) {
                 val address = Collections.list(iface.inetAddresses).filterIsInstance<Inet4Address>().firstOrNull() ?: continue
-                onDiagnostic("Manual hotspot interface=${iface.name}; channel is not observable on this firmware")
+                val observedChannel = observedFactoryChannel(deadline)
+                onDiagnostic(
+                    "Manual hotspot interface=${iface.name}; " +
+                        "observedChannel=${if (observedChannel > 0) observedChannel else "unknown"}",
+                )
                 return WirelessHotspotInfo(ssid, passphrase,
                     if (security == ManualHotspotSecurity.OPEN) Iap2WirelessSecurity.NONE else Iap2WirelessSecurity.WPA_WPA2,
-                    0, null, iface.hardwareAddress?.joinToString(":") { "%02x".format(it.toInt() and 255) },
+                    observedChannel, null, iface.hardwareAddress?.joinToString(":") { "%02x".format(it.toInt() and 255) },
                     iface.name, address, band.name, WirelessHotspotBackend.MANUAL_HOTSPOT)
             }
             Thread.sleep(200)
         }
         throw IOException("No active Wi-Fi hotspot interface; enable the head-unit hotspot first")
+    }
+    private fun observedFactoryChannel(deadline: Long): Int {
+        val file = File("/data/local/tmp/okavango-goc/ap-channel")
+        val channelDeadline = minOf(deadline, System.nanoTime() + OBSERVED_CHANNEL_WAIT_NANOS)
+        while (!closed.get() && System.nanoTime() < channelDeadline) {
+            val value = runCatching { file.readText().trim().toInt() }.getOrNull()
+            if (value != null && value in 1..196) return value
+            Thread.sleep(200)
+        }
+        return 0
+    }
+    companion object {
+        private const val OBSERVED_CHANNEL_WAIT_NANOS = 5_000_000_000L
     }
     override fun close() { closed.set(true) }
 }
@@ -113,11 +131,8 @@ class WifiP2pGroupManager(context: Context, private val onDiagnostic: (String) -
         }
         if (last == true || closed.get()) return
         remember(context, false)
-        throw IOException(tr(
-            "Wi-Fi Direct не включился: в прошивке ГУ не настроен p2p_supplicant. Исправьте его root-скриптом coorlay " +
-                "с флешки (инструкция ROOT-INSTALL) или включите «Использовать существующую точку доступа»",
-            "Wi-Fi Direct did not turn on: the head-unit firmware has no working p2p_supplicant. Fix it with the coorlay " +
-                "root script from a USB stick (ROOT-INSTALL guide) or turn on «Use an existing hotspot»"))
+        throw IOException("Wi-Fi Direct did not turn on: the head-unit firmware has no working p2p_supplicant. Fix it with the coorlay " +
+                "root script from a USB stick (ROOT-INSTALL guide) or turn on «Use an existing hotspot»")
     }
 
     /** createGroup can still answer BUSY for a moment right after P2P reports enabled. */
@@ -237,13 +252,9 @@ class WifiP2pGroupManager(context: Context, private val onDiagnostic: (String) -
         private const val PREFS = "wifi-direct"
         private const val KEY_WORKED = "groupReady"
         private const val FEATURE = "android.hardware.wifi.direct"
-        private fun featureMissing() = tr(
-            "Wi-Fi Direct недоступен: в прошивке этой магнитолы нет функции Wi-Fi Direct ($FEATURE). Подключайтесь через " +
-                "точку доступа: выключите «Wi-Fi Direct» в «Настройки → Подключение». Добавить функцию можно флешкой " +
-                "coorlay-usb-wifi-direct-enable (инструкция ROOT-INSTALL)",
-            "Wi-Fi Direct is unavailable: this head-unit firmware does not include Wi-Fi Direct ($FEATURE). Connect through " +
+        private fun featureMissing() = "Wi-Fi Direct is unavailable: this head-unit firmware does not include Wi-Fi Direct ($FEATURE). Connect through " +
                 "the hotspot: turn off «Wi-Fi Direct» in «Settings → Connection». The coorlay-usb-wifi-direct-enable stick " +
-                "can add it (ROOT-INSTALL guide)")
+                "can add it (ROOT-INSTALL guide)"
 
         /**
          * Whether the firmware declares Wi-Fi Direct. The H50 firmware 05.07.06000 does not (issue #2): Android then runs
