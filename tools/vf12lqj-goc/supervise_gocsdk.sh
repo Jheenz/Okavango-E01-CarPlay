@@ -247,8 +247,8 @@ preflight()
         echo "wall-clock time is unavailable" >&2
         return 1
     }
-    [ "$TEST_SECONDS" -ge 30 ] && [ "$TEST_SECONDS" -le 600 ] || {
-        echo "test duration must be between 30 and 600 seconds" >&2
+    [ "$TEST_SECONDS" -eq 0 ] || [ "$TEST_SECONDS" -ge 30 ] && [ "$TEST_SECONDS" -le 600 ] || {
+        echo "test duration must be 0 or between 30 and 600 seconds" >&2
         return 1
     }
     case "$READY_SECONDS" in
@@ -403,7 +403,7 @@ run_test()
     set_state READY
     started=$(now_seconds)
     deadline=$((started + TEST_SECONDS))
-    while [ "$(now_seconds)" -le "$deadline" ]; do
+    while [ "$TEST_SECONDS" -eq 0 ] || [ "$(now_seconds)" -le "$deadline" ]; do
         if [ -e "$RELEASE" ]; then
             log "Restoration requested by release marker."
             restore_stock

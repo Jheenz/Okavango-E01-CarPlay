@@ -178,7 +178,9 @@ class CoorlayHomeView(
         carPlayRunning(null)
     }
 
-    enum class BluetoothStatus { OFF, PREPARING, READY, CONNECTED, UNAVAILABLE, STANDBY }
+    enum class BluetoothStatus {
+        OFF, PREPARING, READY, CONNECTED, UNAVAILABLE, STANDBY, FACTORY_RESTORED
+    }
     enum class HotspotStatus { OFF, STARTING, STANDBY, ACTIVE }
 
     fun updateConnectionStatus(
@@ -187,7 +189,7 @@ class CoorlayHomeView(
         hotspot: HotspotStatus,
     ) {
         bluetoothDot.background = dot(when (bluetooth) {
-            BluetoothStatus.OFF, BluetoothStatus.STANDBY -> GRAY
+            BluetoothStatus.OFF, BluetoothStatus.STANDBY, BluetoothStatus.FACTORY_RESTORED -> GRAY
             BluetoothStatus.PREPARING -> AMBER
             BluetoothStatus.READY -> GREEN
             BluetoothStatus.CONNECTED -> BLUE
@@ -200,6 +202,7 @@ class CoorlayHomeView(
             BluetoothStatus.CONNECTED -> "Connected"
             BluetoothStatus.UNAVAILABLE -> "Unavailable"
             BluetoothStatus.STANDBY -> "On"
+            BluetoothStatus.FACTORY_RESTORED -> "Factory Bluetooth Restored"
         }
         phoneText.text = phoneName?.let {
             it

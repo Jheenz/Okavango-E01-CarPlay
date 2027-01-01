@@ -112,6 +112,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         override fun recordUsbDiagnostics() = this@CoolrayActivity.recordUsbDiagnostics()
         override fun wallpaperChanged() = home.invalidate()
         override fun vehicleSettingsChanged() = updateVehicleFeatures()
+        override fun pairNewIphone() = pairNewFactoryIphone()
+        override fun restoreFactoryBluetooth() = restoreFactoryBluetoothManually()
         override val carPlayActive get() = this@CoolrayActivity.controller != null && this@CoolrayActivity.videoActive
         override fun refreshCarPlayResolution() = updateVideoBounds()
         override fun reconnectCarPlay() {
@@ -130,6 +132,13 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var quickBar: QuickHudView
     private val swipe by lazy { ThreeFingerSwipeDetector(dp(72).toFloat(), 1.15f, 350L) }
     private var quickNight = false
+    private val dayNightTick = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            applyDayNightMode()
+            handler.postDelayed(this, 60_000)
+        }
+    }
     /** The coorlay home screen is shown over a running CarPlay session (Back). */
     private var menuOverCarPlay = false
     private var sessionWireless = false
@@ -137,6 +146,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     private var hotspotStopping = false
     private var resumed = false
     private var autoConnect = false
+    private var autoGocSuppressed = false
+    private var factoryBluetoothRestored = false
     private var autoAttemptAt = 0L
     private val activityCreatedAt = SystemClock.uptimeMillis()
     private var autoAttempts = 0
@@ -367,6 +378,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
             })
         root.addView(quickBar, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        handler.post(dayNightTick)
         // Newer test Android has a software navigation bar; the API-18 head unit
         // keeps its existing fullscreen theme and native navigation behavior.
         if (android.os.Build.VERSION.SDK_INT >= 19) {
@@ -499,8 +511,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     private fun displayConfigForZoom(size: CarPlayResolution.Size, fps: Int): AirPlayDisplayConfig {
         val zoom = prefs.getString("carPlayZoom", "medium") ?: "medium"
         val scale = when (zoom) {
-            "small" -> 0.70f
-            "large" -> 1.40f
+            "small" -> 0.65f
+            "large" -> 1.55f
             else -> 1f
         }
         val widthPhysical = (AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM * scale)
@@ -528,6 +540,10 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         }
     }
     private fun connect(wireless: Boolean, manual: Boolean = true) {
+        if (wireless && manual) {
+            autoGocSuppressed = false
+            factoryBluetoothRestored = false
+        }
         if (!BuildConfig.WIRED_ENABLED || (!manual && !BuildConfig.AUTOMATIC_CONNECTION_ENABLED)) return
         if (wireless && !BuildConfig.WIRELESS_ENABLED) {
             CoorlayPanel(this, "CarPlay").apply {
@@ -1082,6 +1098,12 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun onWirelessBluetoothReady(snapshot: BluetoothSnapshot) {
+        log(
+            "WIRELESS factory snapshot backend=${snapshot.backend} state=${snapshot.state} " +
+                "paired=${snapshot.phones.size} connected=${snapshot.connected.size} " +
+                "hfp=${snapshot.hfpConnected.size}",
+            display = false,
+        )
         if (snapshot.phones.isEmpty()) {
             if (E01GocLifecycle.active() || E01GocLifecycle.preparing()) {
                 E01GocLifecycle.requestRestore(applicationContext)
@@ -1102,6 +1124,22 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 looksLikeIphone(it) || it.address in snapshot.hfpConnected
             }
             if (compatibleConnected.isEmpty()) {
+                val retained = E01GocLifecycle.ready() &&
+                    E01GocLifecycle.persistent(applicationContext) &&
+                    (prefs.getString(CHOSEN_PHONE, null)
+                        ?: prefs.getString(LAST_PHONE, null))?.let { address ->
+                            snapshot.phones.any { it.address.equals(address, true) }
+                        } == true
+                if (retained) {
+                    sessionPhone = prefs.getString(CHOSEN_PHONE, null)
+                        ?: prefs.getString(LAST_PHONE, null)
+                    log(
+                        "WIRELESS persistent candidate retained; reconnecting last paired iPhone",
+                        display = false,
+                    )
+                    continueWithConnectedPhone()
+                    return
+                }
                 if (E01GocLifecycle.active() || E01GocLifecycle.preparing()) {
                     E01GocLifecycle.requestRestore(applicationContext)
                 }
@@ -1109,11 +1147,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 return
             }
             sessionPhone = null; sessionPreferredPhone = null
-            val automatic = selectAutomaticWirelessPhone(
-                snapshot.phones.filter {
-                    looksLikeIphone(it) || it.address in snapshot.hfpConnected
-                },
-                snapshot.connected,
+            val automatic = selectConnectedFactoryPhone(
+                snapshot,
                 preferredAddress = last,
                 chosenAddress = chosen,
             )
@@ -1283,6 +1318,103 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         bluetoothProbe.cancel()
         pendingVpn = false
         vpnWindowDeparted = false
+    }
+
+    private fun cancelWirelessPreparation() {
+        stopAuto("factory Bluetooth action")
+        autoGocSuppressed = true
+        wirelessRetryToken++
+        wirelessWaitToken++
+        waitingForFactoryIphone = false
+        wirelessConnecting = false
+        closeFactoryBluetoothObserver()
+        E01GocLifecycle.requestRestore(applicationContext)
+        if (progress.showing) endWirelessFlow()
+    }
+
+    private fun pairNewFactoryIphone() {
+        cancelWirelessPreparation()
+        stopSession()
+        val panel = CoorlayPanel(
+            this,
+            "Pair New iPhone",
+            "Restoring factory Bluetooth first.",
+        )
+        panel.note(
+            panel.section("Connect in the vehicle"),
+            "Disconnect the previously connected iPhone in factory Bluetooth. " +
+                "If pairing was attempted before, remove the GEELY_BT record on this iPhone, " +
+                "unlock it, and pair again in the factory Bluetooth screen. " +
+                "Verify music or call audio before returning to CarPlay. Candidate GOC cannot " +
+                "perform first-time pairing.",
+        )
+        panel.action("Open factory Bluetooth", primary = true) {
+            panel.close()
+            openFactoryBluetooth()
+        }
+        panel.action("Close") { }
+        panel.show()
+        awaitFactoryRestore {
+            panel.setHeading("Pair New iPhone", "Factory Bluetooth is ready for pairing.")
+        }
+    }
+
+    private fun restoreFactoryBluetoothManually() {
+        val restore = {
+            cancelWirelessPreparation()
+            stopSession(releaseHotspot = true)
+            E01GocLifecycle.requestRestore(applicationContext)
+            awaitFactoryRestore {
+                factoryBluetoothRestored = true
+                refreshHomeConnectionStatus()
+                CoorlayPanel(this, "Factory Bluetooth").apply {
+                    message(
+                        "Factory Bluetooth restored. Select Wireless to resume the stock-first flow.",
+                    )
+                    action("Close", primary = true) { }
+                    show()
+                }
+            }
+        }
+        if (videoActive && controller != null && sessionWireless) {
+            CoorlayPanel(this, "Restore Factory Bluetooth").apply {
+                message(
+                    "Restoring stock Bluetooth may interrupt the current CarPlay session. Continue?",
+                )
+                action("Cancel") { }
+                action("Restore", danger = true) {
+                    close()
+                    restore()
+                }
+                show()
+            }
+        } else restore()
+    }
+
+    private fun openFactoryBluetooth() {
+        val native = packageManager.getLaunchIntentForPackage(
+            OemBluetoothDiagnostics.UI_PACKAGE,
+        ) ?: packageManager.getLaunchIntentForPackage(OemBluetoothDiagnostics.PACKAGE)
+        if (native != null) startActivity(native)
+        else startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+    }
+
+    private fun awaitFactoryRestore(onReady: () -> Unit) {
+        val deadline = System.currentTimeMillis() + 90_000
+        val check = object : Runnable {
+            override fun run() {
+                if (destroyed || !E01GocLifecycle.isStockRestored()) {
+                    if (!destroyed && System.currentTimeMillis() < deadline) {
+                        handler.postDelayed(this, 500)
+                    } else if (!destroyed) {
+                        log("Factory Bluetooth restoration did not complete within 90s", display = false)
+                    }
+                    return
+                }
+                onReady()
+            }
+        }
+        handler.postDelayed(check, 500)
     }
     override fun onSaveInstanceState(state: Bundle) {
         state.putBoolean("pendingVpn", pendingVpn)
@@ -1744,7 +1876,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                             usbRecovery.started()
                         }
                         if (current == CarPlayStatus.WirelessActive) {
-                            E01GocLifecycle.requestRestore(applicationContext)
+                            E01GocLifecycle.releaseAfterHandoff(applicationContext)
                         }
                         log(statusLabel(current))
                         if (current is CarPlayStatus.Failed) runOnUiThread {
@@ -1921,6 +2053,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
 
     private fun updateVehicleFeatures() {
         val live = videoActive && controller?.hasLiveAirPlaySession() == true
+        applyDayNightMode()
         if (live && prefs.getBoolean("e01WheelKeys", true)) {
             e01MediaButtons.start(e01NowPlaying.playing)
             if (e01HardKeys == null) {
@@ -1937,6 +2070,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                             if (key == OemHardKeys.KEY_CALL) onE01CallKey(action)
                             else e01HardKeyHandler.onKey(key, action)
                         }
+
                     }
                 }
                 if (keys.start()) e01HardKeys = keys else keys.close()
@@ -1958,6 +2092,16 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         if (!prefs.getBoolean("e01QuickBar", true)) {
             quickBar.dismissNow()
             swipe.reset()
+        }
+    }
+
+    private fun applyDayNightMode() {
+        val next = DayNightMode.night(applicationContext, prefs)
+        if (next == quickNight) return
+        if (!videoActive || controller?.setNightMode(next) == true) {
+            quickNight = next
+            if (::quickBar.isInitialized) quickBar.setNight(quickNight)
+            log("CarPlay appearance mode=${if (quickNight) "night" else "day"}", display = false)
         }
     }
 
@@ -2062,7 +2206,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
      * hotspot every [AUTO_ATTEMPT_MS] while no CarPlay picture is shown. USB sessions are never interrupted.
      */
     private fun autoStep() {
-        if (!autoConnect || destroyed || videoActive || pendingVpn || usbFlow || wirelessFlow ||
+        if (autoGocSuppressed || !autoConnect || destroyed || videoActive || pendingVpn || usbFlow || wirelessFlow ||
             wirelessConnecting || usbRecoveryTask != null || appleUsbPresent() ||
             !prefs.getBoolean(AUTO_WIRELESS, true)) return
         val now = SystemClock.uptimeMillis()
@@ -2086,6 +2230,7 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         if (!autoConnect) return
         autoConnect = false
         handler.removeCallbacks(autoTick)
+        handler.removeCallbacks(dayNightTick)
         log("AUTO connect stopped: $reason", display = false)
     }
     /** Autostart with the head unit: stay behind the OEM screens until CarPlay shows a picture. */
@@ -2120,7 +2265,9 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
         waitingForFactoryIphone = false
         wirelessWaitToken++
         closeFactoryBluetoothObserver()
-        E01GocLifecycle.requestRestore(applicationContext)
+        if (!(sessionWireless && E01GocLifecycle.persistent(applicationContext))) {
+            E01GocLifecycle.requestRestore(applicationContext)
+        }
         restoreBluetooth("session stopped")
         if (releaseHotspot && sessionWireless) releaseHotspot()
         wiredRequested = false
@@ -2225,6 +2372,8 @@ class CoolrayActivity : Activity(), SurfaceHolder.Callback {
                 CoorlayHomeView.BluetoothStatus.PREPARING
             E01GocLifecycle.ready() ->
                 CoorlayHomeView.BluetoothStatus.READY
+            snapshot.state == BluetoothAdapter.STATE_ON && factoryBluetoothRestored ->
+                CoorlayHomeView.BluetoothStatus.FACTORY_RESTORED
             snapshot.state == BluetoothAdapter.STATE_ON ->
                 CoorlayHomeView.BluetoothStatus.STANDBY
             else ->

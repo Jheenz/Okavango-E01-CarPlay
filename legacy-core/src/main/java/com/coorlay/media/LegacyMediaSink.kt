@@ -28,6 +28,7 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
     private val video = ConcurrentHashMap<Int, LegacyVideoDecoder>()
     private val audio = ConcurrentHashMap<AudioStreamId, LegacyAudioRenderer>()
     private val microphones = ConcurrentHashMap<AudioStreamId, MicrophoneUplink>()
+    private val navigationAudio = java.util.concurrent.ConcurrentHashMap.newKeySet<AudioStreamId>()
     private val diagnostics = ConcurrentHashMap<Int, (String) -> Unit>()
     private val recovery = ConcurrentHashMap<Int, () -> Unit>()
     private val focus = LegacyAudioFocus(context, report, onMusicFocusLost, onMusicFocusRegained)
@@ -74,13 +75,25 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
             stream != AudioManager.STREAM_MUSIC -> prefs.getInt("audioNavigationVolume", 100)
             else -> prefs.getInt("audioMediaVolume", 100)
         }.coerceIn(0, 150)
+        val navigationPrompt = AudioChannelMapper.isNavigationPrompt(
+            format.audioType,
+            format.payloadType,
+            false,
+        )
         audio[id] = LegacyAudioRenderer(format, firstSample, focus, report, stream, gainPercent / 100f)
+        if (navigationPrompt) {
+            navigationAudio.add(id)
+            updateNavigationDucking()
+        }
         audioEverStarted = true
     }
     override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) {
         audio[id]?.packet(rtp, sample)
     }
-    override fun onAudioStopped(id: AudioStreamId) { audio.remove(id)?.close() }
+    override fun onAudioStopped(id: AudioStreamId) {
+        audio.remove(id)?.close()
+        if (navigationAudio.remove(id)) updateNavigationDucking()
+    }
     override fun onMicrophoneStarted(id: AudioStreamId, config: MicrophoneConfig) {
         val gainPercent = appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
             .getInt("audioMicGain", 100).coerceIn(50, 250)
@@ -104,8 +117,15 @@ class AndroidMediaSink(context: Context, private val width: Int = 1920, private 
         video.values.forEach { it.close() }; video.clear()
         audio.values.forEach { it.close() }; audio.clear()
         microphones.values.forEach { it.close() }; microphones.clear()
+        navigationAudio.clear()
         diagnostics.clear(); recovery.clear()
         focus.close()
+    }
+    private fun updateNavigationDucking() {
+        val percent = if (navigationAudio.isEmpty()) 100 else
+            appContext.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+                .getInt("audioNavigationDuckPercent", 35)
+        focus.setNavigationDucking(percent.coerceIn(10, 100) / 100f)
     }
     private companion object {
         const val MAIN_SCREEN_TYPE = 110
@@ -434,6 +454,7 @@ internal class LegacyAudioFocus(context: Context, private val report: (String) -
     private val tracks = mutableMapOf<AudioTrack, Boolean>()
     private var focusState = AudioManager.AUDIOFOCUS_GAIN
     private var holding = false
+    @Volatile private var navigationDuck = 1f
     private var lostAt = 0L
     /** True after a permanent loss, until the phone plays audible music again. */
     @Volatile var parked = false
@@ -468,8 +489,15 @@ internal class LegacyAudioFocus(context: Context, private val report: (String) -
         // Transient losses (chimes, prompts) leave music audible as before 0.0.23b: muting on each
         // one chopped the music. Only a permanent loss (MODE switched source) silences it.
         music && parked -> 0f
+        music && navigationDuck < 1f -> navigationDuck
         focusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> .2f
         else -> 1f
+    }
+
+    @Synchronized fun setNavigationDucking(volume: Float) {
+        navigationDuck = volume.coerceIn(0.1f, 1f)
+        tracks.forEach { (track, music) -> applyVolume(track, music) }
+        report("Navigation audio ducking music=${(navigationDuck * 100).toInt()}%")
     }
 
     @Synchronized fun acquire(track: AudioTrack, music: Boolean) {

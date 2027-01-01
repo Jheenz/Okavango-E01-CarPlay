@@ -962,3 +962,34 @@ ignition, short-standby and cold-boot recovery remain pending physical
 validation. The remaining firmware dependency is the OEM ExtraUtils maintenance
 service; no generic root shell, security bypass or `/system` replacement is part
 of the design.
+
+## Persistent lifecycle and stock-first pairing gate
+
+Persistent candidate operation is available only through the opt-in
+“Keep Bluetooth transport ready” setting. It changes the supervisor test
+duration to zero, meaning app/process/socket health controls the lifetime rather
+than the ten-minute development deadline. Release/hand-off behavior remains
+bounded and stock restoration still occurs on failure, manual restore, power
+recovery or app termination.
+
+It is disabled by default until HFP, A2DP and AVRCP coexistence has been
+physically verified during an active candidate run. The stock-first gate is
+unchanged: no connected factory HFP iPhone means no candidate takeover. Pair
+New iPhone and manual Restore Factory Bluetooth force stock restoration,
+cancel Auto Connect and require the driver to explicitly choose Wireless
+again.
+
+The pairing UX intentionally distinguishes a renamed paired iPhone from an
+unknown/unpaired device. A live HFP address is authoritative compatibility
+evidence; a display name is not. A2DP-only devices do not qualify.
+
+## App-layer community features
+
+- Day/night Auto follows Android's verified factory UI mode, with local-time
+  fallback. Always Day, Always Night and a midnight-spanning schedule send the
+  existing AirPlay `setNightMode` command during active sessions.
+- Display Small/Medium/Large changes negotiated physical dimensions while
+  retaining the native 1920 × 720 video canvas and touch coordinate space.
+- Navigation/audio streams classified as guidance lower only media tracks by
+  the configured percentage and restore them when the final guidance stream
+  ends. Siri, calls and ringtone streams are excluded.

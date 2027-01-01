@@ -37,6 +37,8 @@ internal class SettingsScreens(private val activity: Activity, private val host:
         /** The background picture changed; redraw the home screen. */
         fun wallpaperChanged()
         fun vehicleSettingsChanged()
+        fun pairNewIphone()
+        fun restoreFactoryBluetooth()
         val carPlayActive: Boolean
         fun refreshCarPlayResolution()
         fun reconnectCarPlay()
@@ -304,8 +306,29 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             panel.note(wireless, "Pair the iPhone in factory Bluetooth and enable the head-unit hotspot.")
             setting(panel, wireless, AUTO_WIRELESS, true, "Reconnect automatically",
                 "Reconnect the iPhone after a successful wireless session.")
+            setting(
+                panel,
+                wireless,
+                "gocPersistent",
+                false,
+                "Keep Bluetooth transport ready",
+                "Experimental: reuse a healthy candidate until failure or head-unit shutdown",
+            ) {
+                panel.note(
+                    wireless,
+                    "Factory HFP/A2DP/AVRCP coexistence must be validated on this head unit before enabling this.",
+                )
+            }
             panel.action("Hotspot setup", primary = true) {
                 hotspotSetup()
+            }
+            panel.action("Pair New iPhone") {
+                panel.close()
+                host.pairNewIphone()
+            }
+            panel.action("Restore Factory Bluetooth") {
+                panel.close()
+                host.restoreFactoryBluetooth()
             }
         }
 
@@ -470,6 +493,59 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             }
         }
 
+        val appearance = panel.section("Day / Night")
+        val mode = host.prefs.getString(DayNightMode.MODE, "auto") ?: "auto"
+        val modeRows = mutableMapOf<String, View>()
+        fun chooseMode(value: String) {
+            host.prefs.edit().putString(DayNightMode.MODE, value).apply()
+            modeRows.forEach { (candidate, row) -> panel.chosen(row, candidate == value) }
+            host.vehicleSettingsChanged()
+        }
+        modeRows["auto"] = panel.choice(
+            appearance,
+            "Auto",
+            "Follow verified factory day/night state; local time is fallback",
+            mode == "auto",
+        ) { chooseMode("auto") }
+        modeRows["day"] = panel.choice(
+            appearance,
+            "Always Day",
+            "Keep CarPlay in day appearance",
+            mode == "day",
+        ) { chooseMode("day") }
+        modeRows["night"] = panel.choice(
+            appearance,
+            "Always Night",
+            "Keep CarPlay in night appearance",
+            mode == "night",
+        ) { chooseMode("night") }
+        modeRows["scheduled"] = panel.choice(
+            appearance,
+            "Scheduled",
+            "Use local head-unit time",
+            mode == "scheduled",
+        ) { chooseMode("scheduled") }
+        val dayStart = panel.field(
+            appearance,
+            "Day starts",
+            host.prefs.getString(DayNightMode.DAY_START, DayNightMode.DEFAULT_DAY_START)
+                ?: DayNightMode.DEFAULT_DAY_START,
+        )
+        val nightStart = panel.field(
+            appearance,
+            "Night starts",
+            host.prefs.getString(DayNightMode.NIGHT_START, DayNightMode.DEFAULT_NIGHT_START)
+                ?: DayNightMode.DEFAULT_NIGHT_START,
+        )
+        panel.action("Save schedule", close = false) {
+            host.prefs.edit()
+                .putString(DayNightMode.DAY_START, DayNightMode.parseTime(dayStart.text.toString()))
+                .putString(DayNightMode.NIGHT_START, DayNightMode.parseTime(nightStart.text.toString()))
+                .apply()
+            host.vehicleSettingsChanged()
+            host.log("Day/night schedule saved", display = false)
+        }
+
         val zoom = panel.section("CarPlay interface zoom")
         val selected = host.prefs.getString("carPlayZoom", "medium") ?: "medium"
         val zoomRows = mutableMapOf<String, View>()
@@ -486,6 +562,10 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             selected == "medium") { choose("medium", "medium") }
         zoomRows["large"] = panel.choice(zoom, "Large", "Smaller UI, more content",
             selected == "large") { choose("large", "large") }
+        panel.note(
+            zoom,
+            "Zoom changes physical display density while preserving the native 1920 × 720 video resolution.",
+        )
 
         val fps = AirPlayPersistence.loadFps(activity)
         val frameRate = panel.section("Frame rate")
@@ -521,6 +601,15 @@ internal class SettingsScreens(private val activity: Activity, private val host:
             "audioCallVolume", 100, 0, 150) {}
         panel.range(audio, "Ringtone", "Incoming call sound",
             "audioRingtoneVolume", 100, 0, 150) {}
+        panel.range(
+            audio,
+            "Navigation ducking",
+            "Music level during guidance",
+            "audioNavigationDuckPercent",
+            35,
+            10,
+            100,
+        ) {}
 
         val microphone = panel.section("Microphone")
         panel.range(microphone, "Microphone gain",

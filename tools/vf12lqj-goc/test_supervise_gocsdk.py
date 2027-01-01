@@ -125,6 +125,19 @@ def main() -> None:
                 raise AssertionError(f"{trigger}: candidate socket was not removed")
             (work / "restore").unlink(missing_ok=True)
 
+        environment["GOC_TEST_SECONDS"] = "0"
+        supervisor = subprocess.Popen(
+            ["/bin/sh", str(SCRIPT), "run"], env=environment, text=True
+        )
+        wait_for(state, "READY")
+        (work / "restore").touch()
+        result = supervisor.wait(timeout=20)
+        if result != 0:
+            raise AssertionError(f"persistent: supervisor exited with {result}, expected 0")
+        wait_for(state, "RESTORED")
+        if (socket_dir / "goc_spp").exists():
+            raise AssertionError("persistent: candidate socket was not removed")
+
     print("supervisor harness: PASS")
 
 

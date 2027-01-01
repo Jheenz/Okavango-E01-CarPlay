@@ -29,6 +29,8 @@ object OkavangoFactoryBluetooth {
         "com.ecarx.xui.adaptapi.bt1.settings.IBtSettingsCallback"
     private const val HFP_CALLBACK_DESCRIPTOR =
         "com.ecarx.xui.adaptapi.bt1.hfp.IHfpCallback"
+    private const val A2DP_CALLBACK_DESCRIPTOR =
+        "com.ecarx.xui.adaptapi.bt1.a2dp.IA2dpCallback"
 
     data class Snapshot(
         val localAddress: String,
@@ -67,6 +69,21 @@ object OkavangoFactoryBluetooth {
                 return super.onTransact(code, data, reply, flags)
             }
         }
+        val a2dpCallback = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                if (code == android.os.IBinder.INTERFACE_TRANSACTION) {
+                    reply?.writeString(A2DP_CALLBACK_DESCRIPTOR)
+                    return true
+                }
+                if (code == 1 || code == 2) {
+                    data.enforceInterface(A2DP_CALLBACK_DESCRIPTOR)
+                    notify()
+                    reply?.writeNoException()
+                    return true
+                }
+                return super.onTransact(code, data, reply, flags)
+            }
+        }
         val settingsCallback = object : Binder() {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                 if (code == android.os.IBinder.INTERFACE_TRANSACTION) {
@@ -84,6 +101,7 @@ object OkavangoFactoryBluetooth {
         }
         val settings = java.util.concurrent.atomic.AtomicReference<IBinder?>()
         val hfp = java.util.concurrent.atomic.AtomicReference<IBinder?>()
+        val a2dp = java.util.concurrent.atomic.AtomicReference<IBinder?>()
         var bound = false
         var closed = false
         val connection = object : ServiceConnection {
@@ -92,15 +110,20 @@ object OkavangoFactoryBluetooth {
                 try {
                     val settingsBinder = transactBinder(service, MANAGER_DESCRIPTOR, 8)
                     val hfpBinder = transactBinder(service, MANAGER_DESCRIPTOR, 1)
+                    val a2dpBinder = transactBinder(service, MANAGER_DESCRIPTOR, 2)
                     settings.set(settingsBinder)
                     hfp.set(hfpBinder)
+                    a2dp.set(a2dpBinder)
                     settingsBinder?.let {
                         registerCallback(it, SETTINGS_DESCRIPTOR, 2, settingsCallback)
                     }
                     hfpBinder?.let {
                         registerCallback(it, HFP_DESCRIPTOR, 2, hfpCallback)
                     }
-                    report("Factory Bluetooth HFP/settings observers registered")
+                    a2dpBinder?.let {
+                        registerCallback(it, A2DP_DESCRIPTOR, 2, a2dpCallback)
+                    }
+                    report("Factory Bluetooth HFP/A2DP/settings observers registered")
                 } catch (error: Throwable) {
                     report(
                         "Factory Bluetooth observer registration failed: " +
@@ -127,6 +150,7 @@ object OkavangoFactoryBluetooth {
             closed = true
             settings.get()?.let { unregisterCallback(it, SETTINGS_DESCRIPTOR, 3, settingsCallback) }
             hfp.get()?.let { unregisterCallback(it, HFP_DESCRIPTOR, 3, hfpCallback) }
+            a2dp.get()?.let { unregisterCallback(it, A2DP_DESCRIPTOR, 3, a2dpCallback) }
             handler.post {
                 if (bound) try { app.unbindService(connection) } catch (_: Throwable) {}
             }

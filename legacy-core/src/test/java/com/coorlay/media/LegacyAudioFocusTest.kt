@@ -94,6 +94,15 @@ class LegacyAudioFocusTest {
         assertSame(request, audio.lastAudioFocusRequest)
     }
 
+    @Test fun navigationDuckingOnlyReducesMusicAndRestoresIt() {
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        focus.setNavigationDucking(.35f)
+        assertEquals(.35f, focus.volume(music = true), 0.001f)
+        assertEquals(1f, focus.volume(music = false), 0.001f)
+        focus.setNavigationDucking(1f)
+        assertEquals(1f, focus.volume(music = true), 0.001f)
+    }
+
     @Test fun focusIsRequestedOnceWhileHeld() {
         focus.acquire(track(), music = true)
         val first = audio.lastAudioFocusRequest

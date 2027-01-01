@@ -162,6 +162,8 @@ class CoorlayHomeViewTest {
             override fun recordUsbDiagnostics() {}
             override fun wallpaperChanged() {}
             override fun vehicleSettingsChanged() {}
+            override fun pairNewIphone() {}
+            override fun restoreFactoryBluetooth() {}
             override val carPlayActive = false
             override fun refreshCarPlayResolution() {}
             override fun reconnectCarPlay() {}

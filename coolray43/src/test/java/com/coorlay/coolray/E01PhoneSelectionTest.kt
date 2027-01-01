@@ -115,6 +115,23 @@ class E01PhoneSelectionTest {
         )
     }
 
+    @Test fun renamedHfpPhoneCanBypassNameClassifier() {
+        val renamed = PairedPhone("66:77:88:99:AA:BB", "Dock Personal")
+        assertEquals(
+            renamed,
+            selectConnectedFactoryPhone(
+                BluetoothSnapshot(
+                    BluetoothAdapter.STATE_ON,
+                    phones = listOf(renamed),
+                    connected = setOf(renamed.address),
+                    hfpConnected = setOf(renamed.address),
+                ),
+                preferredAddress = null,
+                chosenAddress = null,
+            ),
+        )
+    }
+
     @Test fun audioOnlyDeviceIsNotTreatAsPhone() {
         val audio = PairedPhone("66:77:88:99:AA:BC", "Car Audio")
         assertEquals(

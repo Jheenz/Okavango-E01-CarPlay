@@ -133,7 +133,7 @@ class E01GocSppTransport private constructor(
     override fun close() {
         if (closed) return
         closed = true
-        if (connected) E01GocLifecycle.requestRestore(context)
+        if (connected) E01GocLifecycle.releaseAfterHandoff(context)
     }
 
     companion object {

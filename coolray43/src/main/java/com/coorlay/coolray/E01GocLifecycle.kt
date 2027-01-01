@@ -38,8 +38,19 @@ internal object E01GocLifecycle {
     fun packaged(): Boolean = BuildConfig.GOC_RUNTIME_PACKAGED
 
     fun active(): Boolean = active
+    fun isStockRestored(): Boolean =
+        !File(SOCKET_PATH).exists() &&
+            runCatching { File(RESTORE_DIR, "state").readText().trim() }
+                .getOrNull() == "RESTORED"
     fun preparing(): Boolean = preparing
     fun ready(): Boolean = active && readyOnDevice()
+    fun persistent(context: Context): Boolean =
+        context.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getBoolean("gocPersistent", false)
+
+    fun releaseAfterHandoff(context: Context) {
+        if (!persistent(context)) requestRestore(context)
+    }
     fun socketReady(): Boolean = readyOnDevice()
 
     fun diagnostic(): String {
@@ -107,6 +118,9 @@ internal object E01GocLifecycle {
         val runtime = installRuntime(context)
         File(runtime, "app.pid").writeText(Process.myPid().toString())
         File(runtime, "app.uid").writeText(Process.myUid().toString())
+        val persistent = context.getSharedPreferences("coolray43", Context.MODE_PRIVATE)
+            .getBoolean("gocPersistent", false)
+        File(runtime, "persistent").writeText(if (persistent) "1" else "0")
         when (val result = OemFixedShell.start(runtime)) {
             is FixedShellResult.Success -> Unit
             is FixedShellResult.Failure -> throw IOException(result.message)
